@@ -1,0 +1,205 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Inter', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Tamil', system-ui, -apple-system, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@keyframes wavePulse {
+  0%, 100% {
+    transform: scaleY(0.35);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes scanLine {
+  0%, 100% {
+    top: 12%;
+  }
+  50% {
+    top: 84%;
+  }
+}
+
+/* Splash & Loading Sequence Keyframes (GPU-accelerated transform & opacity) */
+@keyframes splashLogoIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes drawLineLeftToRight {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes micGlowPulse {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.16);
+  }
+}
+
+@keyframes fadeSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes eqOscillate {
+  0%, 100% {
+    transform: scaleY(0.28);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes navRiseUp {
+  0% {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-100%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+@keyframes ringBreathe {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.12);
+  }
+}
+
+.animate-wave {
+  animation: wavePulse 1s ease-in-out infinite;
+}
+
+.animate-scan {
+  animation: scanLine 2.4s ease-in-out infinite;
+}
+
+.animate-splash-logo {
+  animation: splashLogoIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.animate-draw-line {
+  transform-origin: left center;
+  animation: drawLineLeftToRight 0.4s ease-out forwards;
+}
+
+.animate-mic-glow {
+  animation: micGlowPulse 1.6s ease-in-out infinite;
+}
+
+.animate-fade-slide-up {
+  opacity: 0;
+  animation: fadeSlideUp 0.35s ease-out forwards;
+}
+
+.animate-eq-bar {
+  transform-origin: center center;
+  animation: eqOscillate 0.95s ease-in-out infinite;
+}
+
+.animate-nav-rise {
+  animation: navRiseUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-ring-breathe {
+  animation: ringBreathe 1.8s ease-in-out infinite;
+}
+
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: #E2E8F0;
+}
+
+.skeleton-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 60%;
+  background: linear-gradient(
+    90deg,
+    rgba(248, 250, 252, 0) 0%,
+    rgba(248, 250, 252, 0.85) 50%,
+    rgba(248, 250, 252, 0) 100%
+  );
+  animation: shimmerSweep 1.4s linear infinite;
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  .animate-wave,
+  .animate-scan,
+  .animate-splash-logo,
+  .animate-draw-line,
+  .animate-mic-glow,
+  .animate-fade-slide-up,
+  .animate-eq-bar,
+  .animate-nav-rise,
+  .animate-ring-breathe {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .skeleton-shimmer::after {
+    animation: none !important;
+    display: none;
+  }
+}
+
+/* Hide scrollbars inside mobile frame for clean native feel */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

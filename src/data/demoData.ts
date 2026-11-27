@@ -1,0 +1,40 @@
+import { AppState } from '../types';
+
+export const INITIAL_APP_STATE: AppState = {
+  language: 'en',
+  isOffline: false,
+  neckbandConnected: true,
+  customers: [],
+  transactions: [],
+  trips: [],
+  activeTripId: '',
+  tripExpenses: [],
+  digitalBill: {
+    id: 'BILL-00001',
+    billNo: '#BB-00001',
+    shopName: 'B-Bill Store',
+    dateLabel: '27 Nov 2026',
+    timeLabel: '10:08:00 AM',
+    items: [],
+    status: 'unpaid',
+    syncStatus: 'synced',
+  },
+  shopName: 'My Shop',
+  shopItems: [],
+  supplyOrders: [],
+  memoryNotes: [],
+  chatHistory: [
+    {
+      id: 'chat-welcome',
+      sender: 'bot',
+      text: 'Namaste! I am your B-Bill Memory Assistant. I remember all your bills, customer Udhaar, shop item prices, trip expenses, and any personal notes you tell me (e.g., "Remember Sunita pays on Friday"). Ask me anything!',
+      timestamp: 'Now',
+    },
+  ],
+  currentUser: null,
+  savedProfiles: {},
+  baseDailySalesOffset: 0,
+  baseCollectedOffset: 0,
+  baseUdhaarOffset: 0,
+  baseDueTodayOffset: 0,
+};

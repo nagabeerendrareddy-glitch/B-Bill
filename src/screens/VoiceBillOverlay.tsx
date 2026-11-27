@@ -1,0 +1,652 @@
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  ChevronLeft,
+  Mic,
+  MicOff,
+  Pencil,
+  RotateCcw,
+  Volume2,
+  UserPlus,
+  Check,
+  Sparkles,
+  AlertTriangle,
+} from 'lucide-react';
+import { Customer, LanguageCode, TabId, TxType } from '../types';
+import { LANGUAGES, UI_STRINGS } from '../i18n';
+import { Waveform } from '../components/Waveform';
+import { parseUniversalVoiceIntent } from '../utils/voiceParser';
+import {
+  buildVoiceConfirmation,
+  buildVoiceSampleGreeting,
+  getBestVoiceForLanguage,
+  speakText,
+  startSpeechRecognition,
+} from '../utils/speech';
+import { formatINR } from '../utils/format';
+
+interface VoiceBillOverlayProps {
+  language: LanguageCode;
+  onChangeLanguage: (lang: LanguageCode) => void;
+  customers: Customer[];
+  initialCustomerId?: string;
+  onClose: () => void;
+  onSaveBill: (payload: {
+    customerId?: string;
+    newCustomerName?: string;
+    itemsSummary: string;
+    amount: number;
+    type: TxType;
+  }) => { savedCustomerName: string; newBalance: number };
+  onCorrectLastAmount: (fromAmt: number, toAmt: number) => {
+    updatedCustomerName: string;
+    newBalance: number;
+  } | null;
+  onNavigateTab: (tab: TabId) => void;
+  onOpenCustomer: (customerId: string) => void;
+  onOpenShopCatalog: () => void;
+  onOpenSync: () => void;
+  onAddShopItem: (name: string, price: number) => void;
+  onSendBillWhatsApp: (targetName: string) => void;
+  onAddTripExpense: (location: string, items: { category: 'Diesel' | 'Tolls' | 'Spares' | 'Repairs' | 'Food' | 'Other'; label: string; amount: number }[]) => void;
+}
+
+const PRESETS = [
+  {
+    id: 'preset-sunita',
+    label: 'Bill: "Sunita aunty ko 240 baaki"',
+    text: 'Sunita aunty ko do kilo atta aur tel diya, 240 baaki likh lo.',
+  },
+  {
+    id: 'preset-add-item',
+    label: 'Add Item: "Add item Sugar 60"',
+    text: 'Add item Sugar 60',
+  },
+  {
+    id: 'preset-send-bill',
+    label: 'Send: "Send bill to Customer"',
+    text: 'Send bill to Customer',
+  },
+  {
+    id: 'preset-direct-qr',
+    label: 'Direct: "Open QR page"',
+    text: 'Open QR page',
+  },
+  {
+    id: 'preset-direct-trip',
+    label: 'Direct: "Open Trip Expenses"',
+    text: 'Open Trip Expenses',
+  },
+  {
+    id: 'preset-correct',
+    label: 'Fix: "240 nahi, 340 tha"',
+    text: '240 nahi, 340 tha',
+  },
+];
+
+export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
+  language,
+  onChangeLanguage,
+  customers,
+  initialCustomerId,
+  onClose,
+  onSaveBill,
+  onCorrectLastAmount,
+  onNavigateTab,
+  onOpenCustomer,
+  onOpenShopCatalog,
+  onOpenSync,
+  onAddShopItem,
+  onSendBillWhatsApp,
+  onAddTripExpense,
+}) => {
+  const t = UI_STRINGS[language];
+  const initialCustomer = customers.find((c) => c.id === initialCustomerId);
+
+  const [isListening, setIsListening] = useState(false);
+  const [transcript, setTranscript] = useState<string>(
+    initialCustomer ? `${initialCustomer.name} ko ` : ''
+  );
+  const [micError, setMicError] = useState<string | null>(null);
+
+  const [customerName, setCustomerName] = useState(initialCustomer?.name || '');
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | undefined>(
+    initialCustomer?.id
+  );
+  const [isUnknownCustomer, setIsUnknownCustomer] = useState(false);
+  const [createNewMode, setCreateNewMode] = useState(false);
+
+  const [itemsSummary, setItemsSummary] = useState('');
+  const [amount, setAmount] = useState<number>(0);
+  const [billType, setBillType] = useState<TxType>('udhaar');
+  const [isEditing, setIsEditing] = useState(false);
+
+  const [unclearToken, setUnclearToken] = useState<string | undefined>(undefined);
+  const [disambiguationOptions, setDisambiguationOptions] = useState<number[]>([]);
+  const [disambiguationPrompt, setDisambiguationPrompt] = useState<string>('');
+
+  const [confirmationBanner, setConfirmationBanner] = useState<{
+    badge: string;
+    spokenText: string;
+    balanceInfo?: string;
+  } | null>(null);
+
+  const stopMicRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      stopMicRef.current?.();
+    };
+  }, []);
+
+  const applyTranscript = (text: string) => {
+    setTranscript(text);
+    setConfirmationBanner(null);
+    const intent = parseUniversalVoiceIntent(text, customers);
+
+    if (intent.kind === 'navigate_tab') {
+      speakText(`Opening ${intent.label}`, language);
+      onClose();
+      onNavigateTab(intent.tab);
+      return;
+    }
+
+    if (intent.kind === 'open_customer') {
+      speakText(`Opening ${intent.customerName}`, language);
+      onClose();
+      onOpenCustomer(intent.customerId);
+      return;
+    }
+
+    if (intent.kind === 'open_shop_catalog') {
+      speakText('Opening Shop Items and Prices', language);
+      onClose();
+      onOpenShopCatalog();
+      return;
+    }
+
+    if (intent.kind === 'open_sync') {
+      speakText('Opening Sync Status', language);
+      onClose();
+      onOpenSync();
+      return;
+    }
+
+    if (intent.kind === 'add_shop_item') {
+      onAddShopItem(intent.name, intent.price);
+      const msg = `Added ${intent.name} at ${intent.price} rupees to your shop items.`;
+      setConfirmationBanner({
+        badge: `Item Added: ${intent.name} (${formatINR(intent.price)})`,
+        spokenText: msg,
+      });
+      speakText(msg, language);
+      return;
+    }
+
+    if (intent.kind === 'send_bill_whatsapp') {
+      speakText(`Preparing bill to send to ${intent.targetName}`, language);
+      onClose();
+      onSendBillWhatsApp(intent.targetName);
+      return;
+    }
+
+    if (intent.kind === 'trip_expense') {
+      const total = intent.parsed.items.reduce((s, i) => s + i.amount, 0);
+      if (intent.parsed.items.length > 0) {
+        onAddTripExpense(intent.parsed.location, intent.parsed.items);
+      }
+      const msg = `${intent.parsed.location} par ${total} rupaye trip expense save ho gaya.`;
+      setConfirmationBanner({
+        badge: `Trip Expense Saved (${formatINR(total)})`,
+        spokenText: msg,
+      });
+      speakText(msg, language);
+      return;
+    }
+
+    const parsed = intent.parsed;
+
+    if (parsed.isCorrection && parsed.correctionFrom && parsed.correctionTo) {
+      const res = onCorrectLastAmount(parsed.correctionFrom, parsed.correctionTo);
+      setAmount(parsed.correctionTo);
+      setUnclearToken(undefined);
+      setDisambiguationOptions([]);
+      const spokenMsg = buildVoiceConfirmation(
+        language,
+        res?.updatedCustomerName || customerName,
+        parsed.correctionTo,
+        true
+      );
+      setConfirmationBanner({
+        badge: `Amount Updated: ${formatINR(parsed.correctionFrom)} → ${formatINR(
+          parsed.correctionTo
+        )}`,
+        spokenText: spokenMsg,
+        balanceInfo: res ? `Updated Balance: ${formatINR(res.newBalance)} Due` : undefined,
+      });
+      speakText(spokenMsg, language);
+      return;
+    }
+
+    setCustomerName(parsed.customerName);
+    setSelectedCustomerId(parsed.matchedCustomerId);
+    setIsUnknownCustomer(parsed.isUnknownCustomer);
+    setCreateNewMode(false);
+    setItemsSummary(parsed.itemsSummary);
+    if (parsed.amount !== null) {
+      setAmount(parsed.amount);
+    }
+    setBillType(parsed.type);
+    setUnclearToken(parsed.unclearToken);
+    setDisambiguationOptions(parsed.disambiguationOptions || []);
+    setDisambiguationPrompt(parsed.disambiguationPrompt || '');
+  };
+
+  const handleToggleMic = () => {
+    if (isListening) {
+      stopMicRef.current?.();
+      setIsListening(false);
+      return;
+    }
+    setMicError(null);
+    setTranscript('Listening... Speak now');
+    setIsListening(true);
+    stopMicRef.current = startSpeechRecognition(
+      language,
+      (text, isFinal) => {
+        setTranscript(text);
+        if (isFinal) {
+          applyTranscript(text);
+        }
+      },
+      (err) => {
+        setMicError(err);
+      },
+      () => {
+        setIsListening(false);
+      }
+    );
+  };
+
+  const handleRepeatUnclear = () => {
+    const promptMsg = unclearToken
+      ? `Kripya ${unclearToken} rupaye dobara bolein.`
+      : 'Kripya rakam dobara bolein.';
+    speakText(promptMsg, language);
+    handleToggleMic();
+  };
+
+  const handleSave = () => {
+    if (!amount || amount <= 0) return;
+    const result = onSaveBill({
+      customerId: createNewMode ? undefined : selectedCustomerId,
+      newCustomerName:
+        createNewMode || isUnknownCustomer || !selectedCustomerId
+          ? customerName.trim() || 'New Customer'
+          : undefined,
+      itemsSummary: itemsSummary.trim() || 'Groceries',
+      amount,
+      type: billType,
+    });
+    const spoken = buildVoiceConfirmation(
+      language,
+      result.savedCustomerName,
+      amount,
+      billType === 'udhaar'
+    );
+    setConfirmationBanner({
+      badge: 'Saved to Ledger',
+      spokenText: spoken,
+      balanceInfo: `Current Due: ${formatINR(result.newBalance)}`,
+    });
+    speakText(spoken, language);
+    setTimeout(() => {
+      onClose();
+    }, 900);
+  };
+
+  const renderHighlightedTranscript = () => {
+    if (!unclearToken || !transcript.includes(unclearToken)) {
+      return <span>{transcript}</span>;
+    }
+    const parts = transcript.split(unclearToken);
+    return (
+      <>
+        {parts[0]}
+        <mark className="bg-orange-100 text-orange-700 font-bold px-1.5 py-0.5 rounded-md border border-orange-300">
+          {unclearToken}
+        </mark>
+        {parts.slice(1).join(unclearToken)}
+      </>
+    );
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs">
+      <div className="w-full max-w-[420px] h-full sm:h-[92vh] sm:rounded-3xl bg-white shadow-2xl flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between bg-white">
+          <button
+            onClick={onClose}
+            className="p-2 -ml-2 rounded-full hover:bg-slate-100 text-slate-700 transition"
+            aria-label="Back"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <h2 className="font-bold text-base text-slate-900">{t.newVoiceBill}</h2>
+          <button
+            onClick={handleToggleMic}
+            className={`p-2 rounded-full transition ${
+              isListening
+                ? 'bg-red-100 text-red-600 animate-pulse'
+                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+            }`}
+            aria-label="Toggle Microphone"
+          >
+            {isListening ? <MicOff className="w-4.5 h-4.5" /> : <Mic className="w-4.5 h-4.5" />}
+          </button>
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 no-scrollbar">
+          {/* Language Switcher Pills + Smooth Voice Model Indicator */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                Language Switcher
+              </p>
+              <button
+                onClick={() => speakText(buildVoiceSampleGreeting(language), language)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold transition"
+                title="Test smooth voice in selected language"
+              >
+                <Volume2 className="w-3 h-3 text-emerald-400" />
+                <span className="truncate max-w-[140px]">
+                  Test Voice • {getBestVoiceForLanguage(language).locale}
+                </span>
+              </button>
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              {LANGUAGES.map((l) => (
+                <button
+                  key={l.code}
+                  onClick={() => {
+                    onChangeLanguage(l.code);
+                    speakText(buildVoiceSampleGreeting(l.code), l.code);
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold border whitespace-nowrap transition ${
+                    language === l.code
+                      ? 'bg-emerald-50 border-emerald-600 text-emerald-700'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Live Transcript Bubble */}
+          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
+            <div className="flex items-start gap-2.5">
+              <button
+                onClick={handleToggleMic}
+                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 transition ${
+                  isListening
+                    ? 'bg-red-600 text-white animate-pulse'
+                    : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                }`}
+                aria-label="Tap to Speak"
+              >
+                <Mic className="w-4 h-4" />
+              </button>
+              <p className="text-sm font-medium text-slate-800 leading-relaxed flex-1">
+                {transcript ? (
+                  renderHighlightedTranscript()
+                ) : (
+                  <span className="text-slate-400">
+                    Tap the mic and speak (e.g., “Ramesh ko 2 kg atta diya, 120 udhaar”)
+                  </span>
+                )}
+              </p>
+            </div>
+            {unclearToken && (
+              <div className="flex justify-end">
+                <button
+                  onClick={handleRepeatUnclear}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-orange-300 text-orange-700 text-xs font-bold hover:bg-orange-50 transition"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Repeat Unclear Word
+                </button>
+              </div>
+            )}
+            {micError && (
+              <p className="text-xs text-orange-600 font-medium">{micError}</p>
+            )}
+          </div>
+
+          {/* Waveform */}
+          <div className="py-1 flex flex-col items-center">
+            <Waveform active={isListening} />
+            <span className="text-[11px] font-semibold text-slate-400 mt-1">
+              {isListening ? t.listening : 'Tap mic or select a voice preset below'}
+            </span>
+          </div>
+
+          {/* Noisy-Environment Disambiguation Box */}
+          {disambiguationOptions.length > 0 && (
+            <div className="bg-orange-50/90 border border-orange-200 rounded-2xl p-3.5 text-center space-y-2.5">
+              <div className="flex items-center justify-center gap-1.5 text-slate-900 font-bold text-sm">
+                <AlertTriangle className="w-4 h-4 text-orange-600" />
+                <span>{disambiguationPrompt}</span>
+              </div>
+              <div className="flex items-center justify-center gap-3">
+                {disambiguationOptions.map((opt) => (
+                  <button
+                    key={opt}
+                    onClick={() => {
+                      setAmount(opt);
+                      setUnclearToken(undefined);
+                    }}
+                    className={`px-5 py-2 rounded-full text-sm font-extrabold border transition ${
+                      amount === opt
+                        ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                        : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    {formatINR(opt)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Confirmation Banner (after save or correction) */}
+          {confirmationBanner && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-600 text-white text-xs font-bold">
+                <Check className="w-3.5 h-3.5" />
+                {confirmationBanner.badge}
+              </div>
+              <div className="flex items-start gap-2.5">
+                <button
+                  onClick={() => speakText(confirmationBanner.spokenText, language)}
+                  className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center shrink-0"
+                  title="Replay Voice Confirmation"
+                >
+                  <Volume2 className="w-4 h-4" />
+                </button>
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    “{confirmationBanner.spokenText}”
+                  </p>
+                  {confirmationBanner.balanceInfo && (
+                    <p className="text-xs font-bold text-orange-600 mt-0.5">
+                      {confirmationBanner.balanceInfo}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* New or Existing Customer Card */}
+          {isUnknownCustomer && (
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+              <p className="text-xs font-bold text-slate-800">New or Existing Customer?</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => {
+                    const first = customers[0];
+                    if (first) {
+                      setSelectedCustomerId(first.id);
+                      setCustomerName(first.name);
+                      setIsUnknownCustomer(false);
+                      setCreateNewMode(false);
+                    }
+                  }}
+                  className="p-2.5 rounded-xl border border-slate-200 bg-white hover:border-slate-400 text-left transition"
+                >
+                  <p className="text-xs font-bold text-slate-900 truncate">
+                    {customers[0]?.name}
+                  </p>
+                  <p className="text-[11px] text-orange-600 font-semibold">Existing Profile</p>
+                </button>
+                <button
+                  onClick={() => setCreateNewMode(true)}
+                  className={`p-2.5 rounded-xl border text-left transition flex items-center gap-2 ${
+                    createNewMode
+                      ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                      : 'border-slate-200 bg-white text-slate-800 hover:border-slate-400'
+                  }`}
+                >
+                  <UserPlus className="w-4 h-4 shrink-0" />
+                  <span className="text-xs font-bold">Create “{customerName}”</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Bill Preview Card (Only shown once items/customer/amount are spoken or edited) */}
+          {(customerName || itemsSummary || amount > 0 || isEditing) && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                Bill Preview
+              </span>
+              <button
+                onClick={() => setIsEditing((v) => !v)}
+                className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 hover:text-slate-900"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                {isEditing ? 'Done' : 'Edit'}
+              </button>
+            </div>
+
+            {isEditing ? (
+              <div className="space-y-2.5">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500">Customer</label>
+                  <input
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    className="w-full mt-0.5 px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500">Items</label>
+                  <input
+                    value={itemsSummary}
+                    onChange={(e) => setItemsSummary(e.target.value)}
+                    className="w-full mt-0.5 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-500">Amount (₹)</label>
+                    <input
+                      type="number"
+                      value={amount}
+                      onChange={(e) => setAmount(Number(e.target.value) || 0)}
+                      className="w-full mt-0.5 px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-500">Type</label>
+                    <select
+                      value={billType}
+                      onChange={(e) => setBillType(e.target.value as TxType)}
+                      className="w-full mt-0.5 px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold bg-white"
+                    >
+                      <option value="udhaar">Udhaar (Credit)</option>
+                      <option value="paid">Paid</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-bold text-base text-slate-900">
+                    {customerName || 'New Customer'}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {itemsSummary || 'Tap Edit to add items'}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <span
+                    className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold mb-1 ${
+                      billType === 'udhaar'
+                        ? 'bg-orange-500 text-white'
+                        : 'bg-emerald-600 text-white'
+                    }`}
+                  >
+                    {billType === 'udhaar' ? 'Udhaar' : 'Paid'}
+                  </span>
+                  <p className="text-xl font-extrabold text-slate-900">{formatINR(amount)}</p>
+                </div>
+              </div>
+            )}
+          </div>
+          )}
+
+          {/* One-Tap Voice Presets for Reliable Demo */}
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+              <span>One-Tap Voice Simulation Presets</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => applyTranscript(p.text)}
+                  className="text-left px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition"
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom CTA */}
+        <div className="p-4 border-t border-slate-100 bg-white">
+          <button
+            onClick={handleSave}
+            disabled={!amount || amount <= 0}
+            className={`w-full py-3.5 rounded-2xl font-extrabold text-base flex items-center justify-center gap-2 transition ${
+              amount > 0
+                ? 'bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white shadow-md shadow-emerald-600/20'
+                : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+            }`}
+          >
+            <span>{t.confirmSave} →</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+

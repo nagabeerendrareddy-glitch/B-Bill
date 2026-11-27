@@ -1,0 +1,383 @@
+import { Customer, ExpenseCategory, QRBillItem, TxType } from '../types';
+
+export interface ParsedVoiceBill {
+  rawTranscript: string;
+  isCorrection: boolean;
+  correctionFrom?: number;
+  correctionTo?: number;
+  customerName: string;
+  matchedCustomerId?: string;
+  isUnknownCustomer: boolean;
+  itemsSummary: string;
+  amount: number | null;
+  type: TxType;
+  unclearToken?: string;
+  disambiguationOptions?: number[];
+  disambiguationPrompt?: string;
+}
+
+export interface ParsedTripExpense {
+  rawTranscript: string;
+  location: string;
+  items: { category: ExpenseCategory; label: string; amount: number }[];
+}
+
+const ITEM_DICTIONARY: Record<string, string> = {
+  atta: 'Atta',
+  rice: 'Rice',
+  chawal: 'Rice',
+  tel: 'Oil',
+  oil: 'Oil',
+  cheeni: 'Sugar',
+  sugar: 'Sugar',
+  dal: 'Dal',
+  doodh: 'Milk',
+  milk: 'Milk',
+  namak: 'Salt',
+  salt: 'Salt',
+  maida: 'Maida',
+  chai: 'Tea',
+  biscuit: 'Biscuits',
+  soap: 'Soap',
+};
+
+function normalizeNumbers(text: string): string {
+  return text.replace(/(\d),(\d)/g, '$1$2');
+}
+
+export function parseRetailerVoiceCommand(
+  transcript: string,
+  customers: Customer[]
+): ParsedVoiceBill {
+  const clean = normalizeNumbers(transcript.trim());
+  const lower = clean.toLowerCase();
+
+  // Check for correction pattern e.g. "240 nahi, 340 tha" or "not 240, 340"
+  const correctionMatch = lower.match(/(\d{2,6})\s*(?:nahi|na|not|instead|bhi nahi)[^0-9]*(\d{2,6})/);
+  if (correctionMatch) {
+    const fromAmt = parseInt(correctionMatch[1], 10);
+    const toAmt = parseInt(correctionMatch[2], 10);
+    return {
+      rawTranscript: transcript,
+      isCorrection: true,
+      correctionFrom: fromAmt,
+      correctionTo: toAmt,
+      customerName: '',
+      isUnknownCustomer: false,
+      itemsSummary: '',
+      amount: toAmt,
+      type: 'udhaar',
+    };
+  }
+
+  // Known preset check for Sunita Aunty noisy demo
+  if (lower.includes('sunita') && lower.includes('240') && lower.includes('atta')) {
+    const sunita = customers.find((c) => c.name.toLowerCase().includes('sunita'));
+    return {
+      rawTranscript: transcript,
+      isCorrection: false,
+      customerName: sunita?.name || 'Sunita Aunty',
+      matchedCustomerId: sunita?.id,
+      isUnknownCustomer: !sunita,
+      itemsSummary: '2 kg Atta, 1L Oil',
+      amount: 240,
+      type: 'udhaar',
+      unclearToken: '240',
+      disambiguationOptions: [240, 340],
+      disambiguationPrompt: 'Aapne 240 kaha ya 340?',
+    };
+  }
+
+  // Known Hinglish preset: "Do kilo rice aur ek litre oil – total 250"
+  if (lower.includes('rice') && lower.includes('oil') && lower.includes('250')) {
+    return {
+      rawTranscript: transcript,
+      isCorrection: false,
+      customerName: 'Walk-in Customer',
+      isUnknownCustomer: true,
+      itemsSummary: '2 kg Rice, 1L Oil',
+      amount: 250,
+      type: lower.includes('udhaar') || lower.includes('baaki') ? 'udhaar' : 'paid',
+      unclearToken: '250',
+      disambiguationOptions: [250, 350],
+      disambiguationPrompt: 'Aapne 250 kaha ya 350?',
+    };
+  }
+
+  // Match existing customer
+  let matchedCustomer: Customer | undefined;
+  for (const c of customers) {
+    const firstWord = c.name.toLowerCase().split(' ')[0];
+    if (lower.includes(c.name.toLowerCase()) || (firstWord.length > 2 && lower.includes(firstWord))) {
+      matchedCustomer = c;
+      break;
+    }
+  }
+
+  // Try to extract unknown customer name before "ko" / "ke" / "for"
+  let extractedName = matchedCustomer?.name || '';
+  if (!extractedName) {
+    const nameMatch = clean.match(/^([A-Z][a-z]+(?:\s+[A-Z]?[a-z]+)?)\s+(?:ko|ke|ka|for)\b/i);
+    if (nameMatch) {
+      extractedName = nameMatch[1]
+        .split(' ')
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+    }
+  }
+
+  // Extract items
+  const foundItems: string[] = [];
+  for (const [key, label] of Object.entries(ITEM_DICTIONARY)) {
+    if (lower.includes(key)) {
+      if (lower.includes(`do kilo ${key}`) || lower.includes(`2 kg ${key}`) || lower.includes(`2 kilo ${key}`)) {
+        foundItems.push(`2 kg ${label}`);
+      } else if (lower.includes(`ek kilo ${key}`) || lower.includes(`1 kg ${key}`)) {
+        foundItems.push(`1 kg ${label}`);
+      } else if (lower.includes(`paanch kilo ${key}`) || lower.includes(`5 kg ${key}`)) {
+        foundItems.push(`5 kg ${label}`);
+      } else if (lower.includes(`ek litre ${key}`) || lower.includes(`1l ${key}`) || lower.includes(`1 litre ${key}`)) {
+        foundItems.push(`1L ${label}`);
+      } else {
+        foundItems.push(label);
+      }
+    }
+  }
+
+  // Extract amount (prefer larger number >= 10)
+  const nums = (clean.match(/\b\d+\b/g) || []).map((n) => parseInt(n, 10));
+  const amountCandidates = nums.filter((n) => n >= 10);
+  const amount = amountCandidates.length > 0 ? amountCandidates[amountCandidates.length - 1] : null;
+
+  const isUdhaar =
+    lower.includes('udhaar') ||
+    lower.includes('udhar') ||
+    lower.includes('baaki') ||
+    lower.includes('baki') ||
+    lower.includes('likh') ||
+    lower.includes('credit') ||
+    lower.includes('due');
+
+  return {
+    rawTranscript: transcript,
+    isCorrection: false,
+    customerName: extractedName || 'Walk-in Customer',
+    matchedCustomerId: matchedCustomer?.id,
+    isUnknownCustomer: !matchedCustomer,
+    itemsSummary: foundItems.length > 0 ? foundItems.join(', ') : 'General Groceries',
+    amount,
+    type: isUdhaar ? 'udhaar' : 'paid',
+    unclearToken: amount ? String(amount) : undefined,
+    disambiguationOptions: amount ? [amount, amount + 100] : undefined,
+    disambiguationPrompt: amount ? `Aapne ${amount} kaha ya ${amount + 100}?` : undefined,
+  };
+}
+
+export function parseTripExpenseVoice(transcript: string): ParsedTripExpense {
+  const clean = normalizeNumbers(transcript.trim());
+  const lower = clean.toLowerCase();
+
+  // Extract location before "pe" / "par" / "at"
+  let location = 'Highway Stop';
+  const locMatch = clean.match(/^(.+?)\s+(?:pe|par|at|near)\b/i);
+  if (locMatch) {
+    location = locMatch[1]
+      .trim()
+      .replace(/\bhp\b/i, 'HP')
+      .replace(/\bpump\b/i, 'Pump');
+  } else if (lower.includes('solapur')) {
+    location = 'Solapur HP Pump';
+  }
+
+  const items: { category: ExpenseCategory; label: string; amount: number }[] = [];
+
+  const patterns: { regex: RegExp; category: ExpenseCategory; label: string }[] = [
+    { regex: /(\d+)\s*(?:rupaye|rs|₹)?\s*(?:ka\s*)?(?:diesel|fuel|petrol)/i, category: 'Diesel', label: 'Diesel' },
+    { regex: /(?:diesel|fuel|petrol)\s*(?:for|of)?\s*(\d+)/i, category: 'Diesel', label: 'Diesel' },
+    { regex: /(\d+)\s*(?:rupaye|rs|₹)?\s*(?:ka\s*)?(?:puncture|puncher)/i, category: 'Repairs', label: 'Repairs (Puncture)' },
+    { regex: /(\d+)\s*(?:rupaye|rs|₹)?\s*(?:ka\s*)?(?:repair|mechanic|service)/i, category: 'Repairs', label: 'Repairs' },
+    { regex: /(\d+)\s*(?:rupaye|rs|₹)?\s*(?:ka\s*)?(?:toll|fastag|naka)/i, category: 'Tolls', label: 'Tolls' },
+    { regex: /(\d+)\s*(?:rupaye|rs|₹)?\s*(?:ka\s*)?(?:spare|tyre|belt|part)/i, category: 'Spares', label: 'Spares' },
+    { regex: /(\d+)\s*(?:rupaye|rs|₹)?\s*(?:ka\s*)?(?:food|khana|chai|dhaba|lunch|dinner)/i, category: 'Food', label: 'Food & Tea' },
+  ];
+
+  const seenCategories = new Set<string>();
+  for (const p of patterns) {
+    const m = clean.match(p.regex);
+    if (m && m[1]) {
+      const amt = parseInt(m[1], 10);
+      const key = `${p.category}-${amt}`;
+      if (!seenCategories.has(key)) {
+        seenCategories.add(key);
+        items.push({ category: p.category, label: p.label, amount: amt });
+      }
+    }
+  }
+
+  if (items.length === 0) {
+    const nums = (clean.match(/\b\d+\b/g) || []).map((n) => parseInt(n, 10));
+    if (nums.length > 0) {
+      items.push({ category: 'Other', label: 'Trip Expense', amount: nums[0] });
+    }
+  }
+
+  return {
+    rawTranscript: transcript,
+    location,
+    items,
+  };
+}
+
+export type UniversalVoiceAction =
+  | { kind: 'navigate_tab'; tab: 'home' | 'accounts' | 'expenses' | 'qr'; label: string }
+  | { kind: 'open_customer'; customerId: string; customerName: string }
+  | { kind: 'open_shop_catalog' }
+  | { kind: 'open_sync' }
+  | { kind: 'add_shop_item'; name: string; price: number }
+  | { kind: 'send_bill_whatsapp'; targetName: string }
+  | { kind: 'trip_expense'; parsed: ParsedTripExpense }
+  | { kind: 'retailer_bill'; parsed: ParsedVoiceBill };
+
+export function parseUniversalVoiceIntent(
+  transcript: string,
+  customers: Customer[]
+): UniversalVoiceAction {
+  const lower = transcript.trim().toLowerCase();
+
+  // 1. Add item to shop catalog: "Add item Sugar 60" / "Add shop item Engine Oil 450"
+  const addItemMatch = transcript.match(
+    /(?:add\s+(?:shop\s+)?item|new\s+item)\s+(.+?)\s+(?:price\s+|rs\.?\s*|₹\s*)?(\d{1,6})\b/i
+  );
+  if (addItemMatch) {
+    return {
+      kind: 'add_shop_item',
+      name: addItemMatch[1].trim(),
+      price: parseInt(addItemMatch[2], 10),
+    };
+  }
+
+  // 2. Send bill via WhatsApp: "Send bill to Sunita" / "Share bill on WhatsApp"
+  if (
+    lower.includes('send bill') ||
+    lower.includes('share bill') ||
+    lower.includes('whatsapp bill') ||
+    lower.includes('bill bhejo')
+  ) {
+    const matched = customers.find((c) =>
+      lower.includes(c.name.toLowerCase().split(' ')[0])
+    );
+    return {
+      kind: 'send_bill_whatsapp',
+      targetName: matched?.name || 'Customer',
+    };
+  }
+
+  // 3. Directing the person to a specific screen or customer
+  if (lower.includes('shop item') || lower.includes('catalog') || lower.includes('price list')) {
+    return { kind: 'open_shop_catalog' };
+  }
+  if (lower.includes('sync') || lower.includes('offline')) {
+    return { kind: 'open_sync' };
+  }
+  if (
+    lower.includes('open qr') ||
+    lower.includes('scan qr') ||
+    lower.includes('go to qr') ||
+    lower.includes('qr page') ||
+    lower.includes('buyer')
+  ) {
+    return { kind: 'navigate_tab', tab: 'qr', label: 'QR & Digital Bills' };
+  }
+  if (
+    lower.includes('open expense') ||
+    lower.includes('trip expense') ||
+    lower.includes('driver') ||
+    lower.includes('go to trip')
+  ) {
+    return { kind: 'navigate_tab', tab: 'expenses', label: 'Trip Expenses' };
+  }
+  if (
+    lower.includes('open khata') ||
+    lower.includes('open account') ||
+    lower.includes('go to account') ||
+    lower.includes('show account')
+  ) {
+    return { kind: 'navigate_tab', tab: 'accounts', label: 'Customer Accounts' };
+  }
+  if (lower.includes('go home') || lower.includes('open home')) {
+    return { kind: 'navigate_tab', tab: 'home', label: 'Home' };
+  }
+
+  // Direct to a specific customer if "open <name>" or "show <name>"
+  if (lower.startsWith('open ') || lower.startsWith('show ') || lower.startsWith('go to ')) {
+    const matched = customers.find((c) =>
+      lower.includes(c.name.toLowerCase().split(' ')[0])
+    );
+    if (matched) {
+      return {
+        kind: 'open_customer',
+        customerId: matched.id,
+        customerName: matched.name,
+      };
+    }
+  }
+
+  // 4. Highway Trip Expense
+  if (
+    lower.includes('diesel') ||
+    lower.includes('puncture') ||
+    lower.includes('toll') ||
+    lower.includes('pump')
+  ) {
+    return {
+      kind: 'trip_expense',
+      parsed: parseTripExpenseVoice(transcript),
+    };
+  }
+
+  // 5. Default: Retailer Voice Bill / Correction
+  return {
+    kind: 'retailer_bill',
+    parsed: parseRetailerVoiceCommand(transcript, customers),
+  };
+}
+
+export function parseQRVoiceItem(transcript: string): {
+  item?: QRBillItem;
+  priceUpdate?: number;
+} {
+  const clean = normalizeNumbers(transcript.trim());
+  const lower = clean.toLowerCase();
+
+  // If just a price like "60" or "60 rupees"
+  const onlyNum = lower.match(/^(?:rs\.?|₹)?\s*(\d{1,5})\s*(?:rupaye|rupees|rs)?$/);
+  if (onlyNum) {
+    return { priceUpdate: parseInt(onlyNum[1], 10) };
+  }
+
+  // Extract price if present
+  const priceMatch = clean.match(/(?:rs\.?|₹)?\s*(\d{2,5})\s*(?:rupaye|rupees|rs)?$/i);
+  const price = priceMatch ? parseInt(priceMatch[1], 10) : null;
+
+  let name = clean
+    .replace(/\b(?:add karo|add|daal do|likho)\b/gi, '')
+    .replace(/(?:rs\.?|₹)?\s*\d{2,5}\s*(?:rupaye|rupees|rs)?$/i, '')
+    .trim();
+
+  if (lower.includes('sugar') || lower.includes('cheeni')) {
+    name = lower.includes('kilo') || lower.includes('kg') ? '1 kg Sugar' : 'Sugar';
+  } else if (!name) {
+    name = 'Grocery Item';
+  } else {
+    name = name.charAt(0).toUpperCase() + name.slice(1);
+  }
+
+  return {
+    item: {
+      id: `qr-${Date.now()}`,
+      name,
+      price,
+    },
+  };
+}
+

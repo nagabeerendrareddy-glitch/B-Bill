@@ -1,0 +1,9 @@
+services:
+  b-bill:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5173:80"
+    restart: unless-stopped
+
