@@ -1,4 +1,4 @@
-import { Customer, ExpenseCategory, LanguageCode, QRBillItem, TxType } from '../types';
+import { Customer, ExpenseCategory, LanguageCode, QRBillItem, ShopItem, TxType } from '../types';
 import { findFeatureGuide, getAllFeaturesOverview } from '../data/appKnowledge';
 
 export interface ParsedVoiceBill {
@@ -11,6 +11,7 @@ export interface ParsedVoiceBill {
   isUnknownCustomer: boolean;
   itemsSummary: string;
   amount: number | null;
+  isAutoPriced?: boolean;
   type: TxType;
   unclearToken?: string;
   disambiguationOptions?: number[];
@@ -250,9 +251,137 @@ function normalizeNumbers(text: string): string {
   return mapped.replace(/(\d),(\d)/g, '$1$2');
 }
 
+const DEFAULT_UNIT_PRICES: Record<string, number> = {
+  Atta: 55,
+  Wheat: 45,
+  Rice: 110,
+  'Basmati Rice': 140,
+  Oil: 180,
+  'Refined Oil': 170,
+  'Mustard Oil': 190,
+  'Coconut Oil': 220,
+  Ghee: 550,
+  Butter: 520,
+  Sugar: 50,
+  Jaggery: 70,
+  Dal: 130,
+  'Toor Dal': 140,
+  'Moong Dal': 135,
+  'Chana Dal': 110,
+  'Masoor Dal': 120,
+  Rajma: 150,
+  Milk: 60,
+  Curd: 70,
+  Paneer: 360,
+  Lassi: 30,
+  Buttermilk: 20,
+  Salt: 25,
+  Maida: 50,
+  Besan: 90,
+  Suji: 55,
+  Rava: 55,
+  Poha: 60,
+  Tea: 120,
+  Coffee: 180,
+  Biscuits: 20,
+  Bread: 45,
+  Pav: 35,
+  Eggs: 7,
+  Maggi: 14,
+  Noodles: 30,
+  Namkeen: 40,
+  Chips: 20,
+  Cake: 50,
+  Rusk: 40,
+  Turmeric: 80,
+  Chilli: 90,
+  Cumin: 120,
+  Coriander: 60,
+  Masala: 70,
+  Pickle: 95,
+  Sauce: 110,
+  Ketchup: 110,
+  Honey: 180,
+  Potato: 35,
+  Onion: 45,
+  Tomato: 40,
+  Ginger: 120,
+  Garlic: 160,
+  Lemon: 60,
+  Spinach: 30,
+  Bhindi: 50,
+  Cauliflower: 45,
+  Peas: 80,
+  Apple: 160,
+  Banana: 50,
+  Mango: 120,
+  Soap: 35,
+  Detergent: 90,
+  Shampoo: 120,
+  Toothpaste: 65,
+  Agarbatti: 30,
+  Matchbox: 10,
+  Diapers: 250,
+  'Puncture Repair': 150,
+  Tyre: 1200,
+  Coolant: 250,
+  Stitching: 300,
+  'Blouse Stitching': 350,
+  Medicine: 80,
+  Tablets: 50,
+  Syrup: 110,
+};
+
+export function lookupAutoPrice(
+  itemsSummary: string,
+  shopItems: ShopItem[] = []
+): number | null {
+  if (!itemsSummary || itemsSummary === 'General Groceries') return null;
+
+  const parts = itemsSummary.split(',').map((s) => s.trim()).filter(Boolean);
+  let total = 0;
+  let matchedAny = false;
+
+  for (const part of parts) {
+    // Match optional leading qty + unit: e.g. "2 kg Atta", "250 g Sugar", "0.5L Curd", "3 Eggs", "Sugar"
+    const m = part.match(/^(\d+(?:\.\d+)?)\s*(kg|g|l|ml|packet|packets|pkt|pcs|dozen|bottle|bottles|bag|bags)?\s+(.+)$/i);
+    let qty = 1;
+    let unit = '';
+    let name = part;
+
+    if (m) {
+      qty = parseFloat(m[1]);
+      unit = (m[2] || '').toLowerCase();
+      name = m[3].trim();
+    }
+
+    if (unit === 'g' || unit === 'ml') {
+      qty = qty / 1000;
+    }
+
+    // 1. Check shopkeeper's custom catalog first
+    const lowerName = name.toLowerCase();
+    const customMatch = shopItems.find(
+      (si) =>
+        si.name.toLowerCase() === lowerName ||
+        si.name.toLowerCase().includes(lowerName) ||
+        lowerName.includes(si.name.toLowerCase())
+    );
+
+    const unitPrice = customMatch?.price ?? DEFAULT_UNIT_PRICES[name];
+    if (unitPrice !== undefined) {
+      total += Math.round(unitPrice * qty);
+      matchedAny = true;
+    }
+  }
+
+  return matchedAny && total > 0 ? total : null;
+}
+
 export function parseRetailerVoiceCommand(
   transcript: string,
-  customers: Customer[]
+  customers: Customer[],
+  shopItems: ShopItem[] = []
 ): ParsedVoiceBill {
   const clean = normalizeNumbers(transcript.trim());
   const lower = clean.toLowerCase();
@@ -360,7 +489,13 @@ export function parseRetailerVoiceCommand(
 
   const nums = (withoutCounts.match(/\b\d+\b/g) || []).map((n) => parseInt(n, 10));
   const amountCandidates = nums.filter((n) => n >= 10);
-  const amount = amountCandidates.length > 0 ? amountCandidates[amountCandidates.length - 1] : null;
+  const explicitAmount =
+    amountCandidates.length > 0 ? amountCandidates[amountCandidates.length - 1] : null;
+  const finalItemsSummary =
+    foundItems.length > 0 ? foundItems.join(', ') : 'General Groceries';
+  const autoPrice =
+    explicitAmount === null ? lookupAutoPrice(finalItemsSummary, shopItems) : null;
+  const amount = explicitAmount ?? autoPrice;
 
   const isUdhaar =
     lower.includes('udhaar') ||
@@ -381,12 +516,15 @@ export function parseRetailerVoiceCommand(
     customerName: extractedName || 'Walk-in Customer',
     matchedCustomerId: matchedCustomer?.id,
     isUnknownCustomer: !matchedCustomer,
-    itemsSummary: foundItems.length > 0 ? foundItems.join(', ') : 'General Groceries',
+    itemsSummary: finalItemsSummary,
     amount,
+    isAutoPriced: explicitAmount === null && autoPrice !== null,
     type: isUdhaar ? 'udhaar' : 'paid',
-    unclearToken: amount ? String(amount) : undefined,
-    disambiguationOptions: amount ? [amount, amount + 100] : undefined,
-    disambiguationPrompt: amount ? `Aapne ${amount} kaha ya ${amount + 100}?` : undefined,
+    unclearToken: explicitAmount ? String(explicitAmount) : undefined,
+    disambiguationOptions: explicitAmount ? [explicitAmount, explicitAmount + 100] : undefined,
+    disambiguationPrompt: explicitAmount
+      ? `Aapne ${explicitAmount} kaha ya ${explicitAmount + 100}?`
+      : undefined,
   };
 }
 
@@ -470,7 +608,8 @@ export type UniversalVoiceAction =
 
 export function parseUniversalVoiceIntent(
   transcript: string,
-  customers: Customer[]
+  customers: Customer[],
+  shopItems: ShopItem[] = []
 ): UniversalVoiceAction {
   const clean = transcript.trim();
   const lower = clean.toLowerCase();
@@ -709,7 +848,7 @@ export function parseUniversalVoiceIntent(
   }
 
   // 5. Default: Retailer Voice Bill / Correction — ask if neither correction, amount, customer, nor known items matched
-  const parsedRetailer = parseRetailerVoiceCommand(clean, customers);
+  const parsedRetailer = parseRetailerVoiceCommand(clean, customers, shopItems);
   const hasRecognizedSignal =
     parsedRetailer.isCorrection ||
     parsedRetailer.amount !== null ||
@@ -729,7 +868,10 @@ export function parseUniversalVoiceIntent(
   };
 }
 
-export function parseQRVoiceItem(transcript: string): {
+export function parseQRVoiceItem(
+  transcript: string,
+  shopItems: ShopItem[] = []
+): {
   item?: QRBillItem;
   priceUpdate?: number;
 } {
@@ -742,9 +884,9 @@ export function parseQRVoiceItem(transcript: string): {
     return { priceUpdate: parseInt(onlyNum[1], 10) };
   }
 
-  // Extract price if present
+  // Extract explicit price if present
   const priceMatch = clean.match(/(?:rs\.?|₹)?\s*(\d{2,5})\s*(?:rupaye|rupees|rs)?$/i);
-  const price = priceMatch ? parseInt(priceMatch[1], 10) : null;
+  const explicitPrice = priceMatch ? parseInt(priceMatch[1], 10) : null;
 
   let name = clean
     .replace(/\b(?:add karo|add|daal do|likho)\b/gi, '')
@@ -759,11 +901,14 @@ export function parseQRVoiceItem(transcript: string): {
     name = name.charAt(0).toUpperCase() + name.slice(1);
   }
 
+  const autoPrice =
+    explicitPrice === null ? lookupAutoPrice(name, shopItems) : null;
+
   return {
     item: {
       id: `qr-${Date.now()}`,
       name,
-      price,
+      price: explicitPrice ?? autoPrice,
     },
   };
 }

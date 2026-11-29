@@ -11,7 +11,7 @@ import {
   Sparkles,
   AlertTriangle,
 } from 'lucide-react';
-import { Customer, LanguageCode, TabId, TxType } from '../types';
+import { Customer, LanguageCode, ShopItem, TabId, TxType } from '../types';
 import { LANGUAGES, UI_STRINGS } from '../i18n';
 import { Waveform } from '../components/Waveform';
 import { parseUniversalVoiceIntent } from '../utils/voiceParser';
@@ -30,6 +30,7 @@ interface VoiceBillOverlayProps {
   language: LanguageCode;
   onChangeLanguage: (lang: LanguageCode) => void;
   customers: Customer[];
+  shopItems: ShopItem[];
   initialCustomerId?: string;
   onClose: () => void;
   onSaveBill: (payload: {
@@ -103,6 +104,7 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
   language,
   onChangeLanguage,
   customers,
+  shopItems,
   initialCustomerId,
   onClose,
   onSaveBill,
@@ -169,7 +171,7 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
   const applyTranscript = (text: string) => {
     setTranscript(text);
     setConfirmationBanner(null);
-    const intent = parseUniversalVoiceIntent(text, customers);
+    const intent = parseUniversalVoiceIntent(text, customers, shopItems);
 
     if (intent.kind === 'cancel') {
       stopMicRef.current?.();

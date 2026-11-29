@@ -883,6 +883,7 @@ export function App() {
             setState((prev) => ({ ...prev, language: lang }))
           }
           customers={state.customers}
+          shopItems={state.shopItems}
           initialCustomerId={voiceCustomerId}
           onClose={() => setVoiceOpen(false)}
           onSaveBill={handleSaveVoiceBill}

@@ -169,7 +169,7 @@ export const QRBillsScreen: React.FC<QRBillsScreenProps> = ({
 
   const handleVoiceAddItem = (presetText?: string) => {
     const processText = (txt: string) => {
-      const parsed = parseQRVoiceItem(txt);
+      const parsed = parseQRVoiceItem(txt, shopItems);
       if (parsed.priceUpdate !== undefined && missingPriceItem) {
         onUpdateBillItems(
           bill.items.map((i) =>
