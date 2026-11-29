@@ -907,6 +907,18 @@ export function App() {
             }\n\n*Total: ₹${total.toLocaleString('en-IN')}*\nPay via UPI: upi://pay?pa=bbill@okicici&am=${total}&cu=INR`;
             setWhatsAppModal({ recipient: targetName, message: msg });
           }}
+          onRecordPayment={handleRecordPayment}
+          onAddMemoryNote={(note) => {
+            setState((prev) => ({
+              ...prev,
+              memoryNotes: [...prev.memoryNotes, note],
+            }));
+            showToast('Saved to Memory Bot');
+          }}
+          onSwitchPersona={(nextPersona) => {
+            setActiveTab('home');
+            handlePersonaChange(nextPersona);
+          }}
           onAddTripExpense={(location, items) =>
             handleAddTripExpense({
               tripId: state.activeTripId,

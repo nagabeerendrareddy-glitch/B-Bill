@@ -47,6 +47,9 @@ interface VoiceBillOverlayProps {
   onOpenSync: () => void;
   onAddShopItem: (name: string, price: number) => void;
   onSendBillWhatsApp: (targetName: string) => void;
+  onRecordPayment: (customerId: string, amount: number, method: 'Cash' | 'UPI') => void;
+  onAddMemoryNote: (note: string) => void;
+  onSwitchPersona: (persona: 'shop' | 'driver' | 'buyer') => void;
   onAddTripExpense: (location: string, items: { category: 'Diesel' | 'Tolls' | 'Spares' | 'Repairs' | 'Food' | 'Other'; label: string; amount: number }[]) => void;
 }
 
@@ -97,6 +100,9 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
   onOpenSync,
   onAddShopItem,
   onSendBillWhatsApp,
+  onRecordPayment,
+  onAddMemoryNote,
+  onSwitchPersona,
   onAddTripExpense,
 }) => {
   const t = UI_STRINGS[language];
@@ -106,6 +112,7 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
   const [transcript, setTranscript] = useState<string>(
     initialCustomer ? `${initialCustomer.name} ko ` : ''
   );
+  const [customCmd, setCustomCmd] = useState('');
   const [micError, setMicError] = useState<string | null>(null);
 
   const [customerName, setCustomerName] = useState(initialCustomer?.name || '');
@@ -186,6 +193,43 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
       speakText(`Preparing bill to send to ${intent.targetName}`, language);
       onClose();
       onSendBillWhatsApp(intent.targetName);
+      return;
+    }
+
+    if (intent.kind === 'record_payment') {
+      if (intent.customerId) {
+        onRecordPayment(intent.customerId, intent.amount, intent.method);
+        const msg = `Recorded ${intent.amount} rupees ${intent.method} payment from ${intent.customerName}.`;
+        setConfirmationBanner({
+          badge: `Payment Recorded: ${formatINR(intent.amount)} (${intent.method})`,
+          spokenText: msg,
+        });
+        speakText(msg, language);
+      }
+      return;
+    }
+
+    if (intent.kind === 'add_memory_note') {
+      onAddMemoryNote(intent.note);
+      const msg = `Remembered: ${intent.note}`;
+      setConfirmationBanner({
+        badge: 'Saved to Memory Bot',
+        spokenText: msg,
+      });
+      speakText(msg, language);
+      return;
+    }
+
+    if (intent.kind === 'switch_persona') {
+      const label =
+        intent.persona === 'shop'
+          ? 'Kirana mode'
+          : intent.persona === 'driver'
+          ? 'Driver mode'
+          : 'Buyer mode';
+      speakText(`Switching to ${label}`, language);
+      onClose();
+      onSwitchPersona(intent.persona);
       return;
     }
 
@@ -434,6 +478,31 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
               <p className="text-xs text-orange-600 font-medium">{micError}</p>
             )}
           </div>
+
+          {/* Typed Command Fallback */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (customCmd.trim()) {
+                applyTranscript(customCmd.trim());
+                setCustomCmd('');
+              }
+            }}
+            className="flex gap-2"
+          >
+            <input
+              value={customCmd}
+              onChange={(e) => setCustomCmd(e.target.value)}
+              placeholder='Type any command (e.g. "Record payment 500 from Sunita")'
+              className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 outline-none focus:border-slate-900"
+            />
+            <button
+              type="submit"
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition"
+            >
+              Run
+            </button>
+          </form>
 
           {/* Waveform */}
           <div className="py-1 flex flex-col items-center">

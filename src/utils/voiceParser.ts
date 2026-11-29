@@ -258,6 +258,9 @@ export type UniversalVoiceAction =
   | { kind: 'open_sync' }
   | { kind: 'add_shop_item'; name: string; price: number }
   | { kind: 'send_bill_whatsapp'; targetName: string }
+  | { kind: 'record_payment'; customerId?: string; customerName: string; amount: number; method: 'Cash' | 'UPI' }
+  | { kind: 'add_memory_note'; note: string }
+  | { kind: 'switch_persona'; persona: 'shop' | 'driver' | 'buyer' }
   | { kind: 'trip_expense'; parsed: ParsedTripExpense }
   | { kind: 'retailer_bill'; parsed: ParsedVoiceBill };
 
@@ -277,6 +280,42 @@ export function parseUniversalVoiceIntent(
       name: addItemMatch[1].trim(),
       price: parseInt(addItemMatch[2], 10),
     };
+  }
+
+  // 1b. Save a Memory Bot note ("Remember ..." / "Yaad rakhna ...")
+  const rememberMatch = transcript.match(
+    /^(?:remember(?:\s+that)?|yaad\s+rakhna(?:\s+ki)?)\s+(.+)/i
+  );
+  if (rememberMatch?.[1]) {
+    return { kind: 'add_memory_note', note: rememberMatch[1].trim() };
+  }
+
+  // 1c. Switch Persona Mode ("Kirana mode" / "Driver mode" / "Buyer mode")
+  if (lower.includes('kirana mode') || lower.includes('shop mode')) {
+    return { kind: 'switch_persona', persona: 'shop' };
+  }
+  if (lower.includes('driver mode')) {
+    return { kind: 'switch_persona', persona: 'driver' };
+  }
+  if (lower.includes('buyer mode')) {
+    return { kind: 'switch_persona', persona: 'buyer' };
+  }
+
+  // 1d. Record Khata Debt Payment ("Record payment 500 from Sunita", "Sunita jama 500 UPI")
+  if (lower.includes('payment') || lower.includes('jama') || lower.includes('wapas')) {
+    const matched = customers.find((c) =>
+      lower.includes(c.name.toLowerCase().split(' ')[0])
+    );
+    const numMatch = normalizeNumbers(transcript).match(/\b(\d{2,6})\b/);
+    if (matched && numMatch) {
+      return {
+        kind: 'record_payment',
+        customerId: matched.id,
+        customerName: matched.name,
+        amount: parseInt(numMatch[1], 10),
+        method: lower.includes('upi') ? 'UPI' : 'Cash',
+      };
+    }
   }
 
   // 2. Send bill via WhatsApp: "Send bill to Sunita" / "Share bill on WhatsApp"
