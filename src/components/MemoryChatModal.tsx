@@ -7,6 +7,7 @@ import {
 } from '../types';
 import { formatINR } from '../utils/format';
 import { speakText, startSpeechRecognition } from '../utils/speech';
+import { findFeatureGuide, getAllFeaturesOverview } from '../data/appKnowledge';
 
 interface MemoryChatModalProps {
   language: LanguageCode;
@@ -22,6 +23,7 @@ interface MemoryChatModalProps {
 }
 
 const QUICK_PROMPTS = [
+  'What can B-Bill do?',
   'Who owes me money?',
   'What are today’s sales?',
   'Show my shop items',
@@ -176,6 +178,26 @@ export const MemoryChatModal: React.FC<MemoryChatModalProps> = ({
     if (lower.includes('supply') || lower.includes('order')) {
       const pending = state.supplyOrders.filter((o) => o.status === 'to_supply');
       return `📦 You have ${pending.length} pending order(s) to supply out of ${state.supplyOrders.length} total QR orders.`;
+    }
+
+    // 9. App Feature Training ("What can B-Bill do?", "How do I scan QR?", "Help")
+    if (
+      lower.includes('what can') ||
+      lower.includes('features') ||
+      lower.includes('help') ||
+      lower.includes('how do i') ||
+      lower.includes('how to')
+    ) {
+      const matchedGuide = findFeatureGuide(lower);
+      if (matchedGuide) {
+        return `💡 *${matchedGuide.title}*\n${matchedGuide.answer}`;
+      }
+      return `✨ *B-Bill App Features:*\n${getAllFeaturesOverview()}\n\nAsk "How do I use QR?" or "How does Driver mode work?" for details!`;
+    }
+
+    const directFeature = findFeatureGuide(lower);
+    if (directFeature && (lower.includes('how') || lower.includes('explain') || lower.includes('guide'))) {
+      return `💡 *${directFeature.title}*\n${directFeature.answer}`;
     }
 
     // Default helpful summary

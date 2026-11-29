@@ -1,4 +1,5 @@
 import { Customer, ExpenseCategory, LanguageCode, QRBillItem, TxType } from '../types';
+import { findFeatureGuide, getAllFeaturesOverview } from '../data/appKnowledge';
 
 export interface ParsedVoiceBill {
   rawTranscript: string;
@@ -320,6 +321,7 @@ export type UniversalVoiceAction =
   | { kind: 'add_trip'; route: string; vehicleNumber: string }
   | { kind: 'pay_qr_upi' }
   | { kind: 'delete_last_tx' }
+  | { kind: 'help_feature'; title: string; answer: string }
   | { kind: 'add_shop_item'; name: string; price: number }
   | { kind: 'send_bill_whatsapp'; targetName: string }
   | { kind: 'record_payment'; customerId?: string; customerName: string; amount: number; method: 'Cash' | 'UPI' }
@@ -470,6 +472,25 @@ export function parseUniversalVoiceIntent(
         method: lower.includes('upi') ? 'UPI' : 'Cash',
       };
     }
+  }
+
+  // 1c7. Feature Help / Training ("What can you do?", "How do I scan QR?", "Help")
+  if (
+    lower.includes('what can you do') ||
+    lower.includes('help') ||
+    lower.includes('features') ||
+    lower.startsWith('how do i') ||
+    lower.startsWith('how to')
+  ) {
+    const guide = findFeatureGuide(lower);
+    if (guide) {
+      return { kind: 'help_feature', title: guide.title, answer: guide.answer };
+    }
+    return {
+      kind: 'help_feature',
+      title: 'B-Bill Voice & App Features',
+      answer: `I can control the whole app by voice:\n${getAllFeaturesOverview()}`,
+    };
   }
 
   // 2. Send bill via WhatsApp: "Send bill to Sunita" / "Please send the bill to Rajesh"

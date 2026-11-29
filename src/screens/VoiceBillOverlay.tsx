@@ -337,6 +337,15 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
       return;
     }
 
+    if (intent.kind === 'help_feature') {
+      setConfirmationBanner({
+        badge: intent.title,
+        spokenText: intent.answer,
+      });
+      speakText(intent.answer, language);
+      return;
+    }
+
     if (intent.kind === 'trip_expense') {
       const total = intent.parsed.items.reduce((s, i) => s + i.amount, 0);
       if (intent.parsed.items.length > 0) {
