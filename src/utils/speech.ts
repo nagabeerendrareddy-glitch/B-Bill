@@ -1,8 +1,55 @@
 import { LanguageCode } from '../types';
 import { LANGUAGES } from '../i18n';
 
+export interface VoiceModelProfile {
+  locale: string;
+  modelName: string;
+  preferredNames: string[];
+  rate: number;
+  pitch: number;
+}
+
+export const VOICE_MODEL_PROFILES: Record<LanguageCode, VoiceModelProfile> = {
+  hi: {
+    locale: 'hi-IN',
+    modelName: 'Swara Neural (hi-IN)',
+    preferredNames: ['swara', 'madhur', 'google हिन्दी', 'lekha', 'kalpana', 'hemant', 'hindi'],
+    rate: 0.93,
+    pitch: 1.01,
+  },
+  te: {
+    locale: 'te-IN',
+    modelName: 'Shruti Neural (te-IN)',
+    preferredNames: ['shruti', 'mohan', 'google తెలుగు', 'chitra', 'telugu'],
+    rate: 0.90,
+    pitch: 1.02,
+  },
+  ta: {
+    locale: 'ta-IN',
+    modelName: 'Pallavi Neural (ta-IN)',
+    preferredNames: ['pallavi', 'valluvar', 'google தமிழ்', 'vani', 'tamil'],
+    rate: 0.91,
+    pitch: 1.02,
+  },
+  mr: {
+    locale: 'mr-IN',
+    modelName: 'Aarohi Neural (mr-IN)',
+    preferredNames: ['aarohi', 'manohar', 'google मराठी', 'marathi'],
+    rate: 0.92,
+    pitch: 1.01,
+  },
+  en: {
+    locale: 'en-IN',
+    modelName: 'Neerja Neural (en-IN)',
+    preferredNames: ['neerja', 'prabhat', 'rishi', 'veena', 'google uk english', 'google us english', 'aria', 'jenny'],
+    rate: 0.96,
+    pitch: 1.0,
+  },
+};
+
 let cachedVoices: SpeechSynthesisVoice[] = [];
 let speakTimer: ReturnType<typeof setTimeout> | null = null;
+const selectedVoiceURIByLang: Partial<Record<LanguageCode, string>> = {};
 
 function refreshVoices(): SpeechSynthesisVoice[] {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
@@ -18,54 +65,92 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   window.speechSynthesis.addEventListener?.('voiceschanged', refreshVoices);
 }
 
-function scoreVoice(voice: SpeechSynthesisVoice, targetLocale: string): number {
+function scoreVoiceForLanguage(voice: SpeechSynthesisVoice, lang: LanguageCode): number {
+  const profile = VOICE_MODEL_PROFILES[lang];
   const vLang = voice.lang.toLowerCase();
-  const tLang = targetLocale.toLowerCase();
+  const tLang = profile.locale.toLowerCase();
   const tBase = tLang.split('-')[0];
   const name = voice.name.toLowerCase();
 
   let score = 0;
-  if (vLang === tLang) score += 100;
-  else if (vLang.startsWith(tBase)) score += 60;
-  else if (vLang.includes('-in') && tBase !== 'en') score += 15;
+  if (vLang === tLang) score += 120;
+  else if (vLang.startsWith(tBase)) score += 70;
+  else if (vLang.includes('-in') && lang !== 'en') score += 15;
   else if (vLang.startsWith('en-in')) score += 10;
   else return -1;
 
-  // Prefer smooth Neural / Natural / Google / Microsoft Online voices
-  if (name.includes('natural') || name.includes('neural')) score += 50;
-  if (name.includes('google')) score += 40;
-  if (name.includes('online')) score += 30;
+  // Match dedicated per-language preferred neural models
+  profile.preferredNames.forEach((pref, idx) => {
+    if (name.includes(pref)) {
+      score += 80 - idx * 5;
+    }
+  });
+
+  // Boost Natural / Neural / Online / Google voices for smooth prosody
+  if (name.includes('natural') || name.includes('neural')) score += 60;
+  if (name.includes('online')) score += 35;
+  if (name.includes('google')) score += 45;
   if (name.includes('microsoft')) score += 20;
   if (!voice.localService) score += 10;
 
   return score;
 }
 
+export function getVoicesForLanguage(lang: LanguageCode): SpeechSynthesisVoice[] {
+  const voices = refreshVoices();
+  const scored = voices
+    .map((v) => ({ v, s: scoreVoiceForLanguage(v, lang) }))
+    .filter((item) => item.s > 0)
+    .sort((a, b) => b.s - a.s);
+  return scored.map((item) => item.v);
+}
+
+export function setPreferredVoiceForLanguage(lang: LanguageCode, voiceURI: string): void {
+  selectedVoiceURIByLang[lang] = voiceURI;
+}
+
 export function getBestVoiceForLanguage(lang: LanguageCode): {
   voice: SpeechSynthesisVoice | null;
   locale: string;
   label: string;
+  profile: VoiceModelProfile;
 } {
-  const cfg = LANGUAGES.find((l) => l.code === lang) || LANGUAGES[4];
-  const targetLocale = cfg.speechLocale;
+  const profile = VOICE_MODEL_PROFILES[lang];
   const voices = refreshVoices();
 
-  let best: SpeechSynthesisVoice | null = null;
-  let bestScore = -1;
-
-  for (const v of voices) {
-    const s = scoreVoice(v, targetLocale);
-    if (s > bestScore) {
-      bestScore = s;
-      best = v;
+  // Check if user manually picked a specific voice model for this language
+  const manualURI = selectedVoiceURIByLang[lang];
+  if (manualURI) {
+    const found = voices.find((v) => v.voiceURI === manualURI);
+    if (found) {
+      return {
+        voice: found,
+        locale: profile.locale,
+        label: found.name.replace(/Microsoft |Google |Online \(Natural\) - /g, ''),
+        profile,
+      };
     }
   }
 
+  const candidates = getVoicesForLanguage(lang);
+  const best = candidates[0] || null;
+
   return {
     voice: best,
-    locale: targetLocale,
-    label: best ? best.name.replace(/Microsoft |Google /g, '') : `Standard (${targetLocale})`,
+    locale: profile.locale,
+    label: best
+      ? best.name.replace(/Microsoft |Google |Online \(Natural\) - /g, '')
+      : profile.modelName,
+    profile,
   };
+}
+
+function splitSmoothChunks(text: string): string[] {
+  const raw = text
+    .split(/(?<=[।.!?\n])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return raw.length > 0 ? raw : [text.trim()];
 }
 
 export function speakText(text: string, lang: LanguageCode = 'hi'): void {
@@ -77,17 +162,20 @@ export function speakText(text: string, lang: LanguageCode = 'hi'): void {
     }
     window.speechSynthesis.cancel();
 
-    const { voice, locale } = getBestVoiceForLanguage(lang);
+    const { voice, locale, profile } = getBestVoiceForLanguage(lang);
+    const chunks = splitSmoothChunks(text);
 
-    // Small 60ms delay after cancel() prevents Chrome/Edge from clipping the first syllable
+    // 60ms buffer after cancel() prevents Chrome/Edge from clipping the first syllable
     speakTimer = setTimeout(() => {
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = voice?.lang || locale;
-      if (voice) utterance.voice = voice;
-      utterance.rate = 0.94;
-      utterance.pitch = 1.02;
-      utterance.volume = 1.0;
-      window.speechSynthesis.speak(utterance);
+      chunks.forEach((chunk) => {
+        const utterance = new SpeechSynthesisUtterance(chunk);
+        utterance.lang = voice?.lang || locale;
+        if (voice) utterance.voice = voice;
+        utterance.rate = profile.rate;
+        utterance.pitch = profile.pitch;
+        utterance.volume = 1.0;
+        window.speechSynthesis.speak(utterance);
+      });
     }, 60);
   } catch {
     // Ignore speech synthesis errors in restricted environments
@@ -120,7 +208,7 @@ export function buildVoiceConfirmation(
     case 'en':
     default:
       return `Added ${amount} rupees ${
-        isUdhaar ? 'udhaar' : 'payment'
+        isUdhaar ? 'credit' : 'payment'
       } to ${customerName}'s account.`;
   }
 }
@@ -177,7 +265,6 @@ export function startSpeechRecognition(
     return () => {};
   }
 
-  // Stop any ongoing TTS so microphone captures cleanly
   try {
     window.speechSynthesis?.cancel();
   } catch {
@@ -213,13 +300,12 @@ export function startSpeechRecognition(
       'no-speech': 'No speech detected. Speak clearly closer to the mic and try again.',
       'audio-capture': 'No microphone found on this device.',
       network: 'Speech service needs internet in Chrome/Edge. Check connection or use presets.',
-      'service-not-allowed': 'Speech recognition blocked by browser. Open http://localhost:5173/ in Chrome/Edge.',
+      'service-not-allowed': 'Speech recognition blocked by browser. Open in Chrome/Edge.',
     };
     onError(errMap[event.error] || `Mic error: ${event.error}`);
   };
 
   recognition.onend = () => {
-    // Ensure interim transcript is finalized even if browser ends before isFinal
     if (latestTranscript && !didFinalize) {
       didFinalize = true;
       onResult(latestTranscript, true);

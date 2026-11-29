@@ -19,6 +19,8 @@ import {
   buildVoiceConfirmation,
   buildVoiceSampleGreeting,
   getBestVoiceForLanguage,
+  getVoicesForLanguage,
+  setPreferredVoiceForLanguage,
   speakText,
   startSpeechRecognition,
 } from '../utils/speech';
@@ -408,11 +410,11 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 no-scrollbar">
-          {/* Language Switcher Pills + Smooth Voice Model Indicator */}
+          {/* Language Switcher Pills + Per-Language Smooth Voice Model Selector */}
           <div>
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-2 gap-2">
               <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                Language Switcher
+                Language &amp; Voice Model
               </p>
               <button
                 onClick={() => speakText(buildVoiceSampleGreeting(language), language)}
@@ -420,8 +422,8 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
                 title="Test smooth voice in selected language"
               >
                 <Volume2 className="w-3 h-3 text-emerald-400" />
-                <span className="truncate max-w-[140px]">
-                  Test Voice • {getBestVoiceForLanguage(language).locale}
+                <span className="truncate max-w-[155px]">
+                  {getBestVoiceForLanguage(language).label}
                 </span>
               </button>
             </div>
@@ -443,6 +445,27 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
                 </button>
               ))}
             </div>
+            {getVoicesForLanguage(language).length > 1 && (
+              <div className="mt-2 flex items-center gap-2">
+                <span className="text-[10px] font-bold text-slate-500 shrink-0">
+                  Voice Model:
+                </span>
+                <select
+                  value={getBestVoiceForLanguage(language).voice?.voiceURI || ''}
+                  onChange={(e) => {
+                    setPreferredVoiceForLanguage(language, e.target.value);
+                    speakText(buildVoiceSampleGreeting(language), language);
+                  }}
+                  className="flex-1 px-2.5 py-1 rounded-xl border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 outline-none"
+                >
+                  {getVoicesForLanguage(language).map((v) => (
+                    <option key={v.voiceURI} value={v.voiceURI}>
+                      {v.name} ({v.lang})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Live Transcript Bubble */}
