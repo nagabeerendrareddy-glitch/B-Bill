@@ -89,7 +89,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           onClick={() => setLangMenuOpen((v) => !v)}
           className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold border border-slate-200 transition"
         >
-          <span>{currentLang.code === 'en' ? 'हिन्दी / EN' : currentLang.label}</span>
+          <span>{currentLang.label}</span>
           <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
         </button>
 
