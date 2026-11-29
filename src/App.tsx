@@ -15,7 +15,7 @@ import {
   TxType,
   UserProfile,
 } from './types';
-import { INITIAL_APP_STATE } from './data/demoData';
+import { INITIAL_APP_STATE, SAMPLE_DEMO_STATE } from './data/demoData';
 import { generateTxnId, getInitials } from './utils/format';
 import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
@@ -627,7 +627,19 @@ export function App() {
     setState(INITIAL_APP_STATE);
     setSelectedCustomerId(null);
     setSyncModalOpen(false);
-    showToast('Demo data reset');
+    showToast('All records cleared');
+  };
+
+  const handleLoadSampleData = () => {
+    setState((prev) => ({
+      ...SAMPLE_DEMO_STATE,
+      language: prev.language,
+      currentUser: prev.currentUser,
+      savedProfiles: prev.savedProfiles,
+    }));
+    setSelectedCustomerId(null);
+    setSyncModalOpen(false);
+    showToast('Loaded sample customers, trip & QR demo data');
   };
 
   return (
@@ -918,6 +930,7 @@ export function App() {
           tripExpenses={state.tripExpenses}
           onSyncNow={handleSyncNow}
           onResetDemo={handleResetDemo}
+          onLoadSampleData={handleLoadSampleData}
           onDeleteTransaction={(txId) => {
             const tx = state.transactions.find((t) => t.id === txId);
             if (tx) requestDeleteTransaction(tx);

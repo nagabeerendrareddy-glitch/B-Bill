@@ -210,16 +210,22 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
       setAmount(parsed.correctionTo);
       setUnclearToken(undefined);
       setDisambiguationOptions([]);
-      const spokenMsg = buildVoiceConfirmation(
-        language,
-        res?.updatedCustomerName || customerName,
-        parsed.correctionTo,
-        true
-      );
+      const spokenMsg = res
+        ? buildVoiceConfirmation(
+            language,
+            res.updatedCustomerName,
+            parsed.correctionTo,
+            true
+          )
+        : `Updated preview amount from ${parsed.correctionFrom} to ${parsed.correctionTo} rupees.`;
       setConfirmationBanner({
-        badge: `Amount Updated: ${formatINR(parsed.correctionFrom)} → ${formatINR(
-          parsed.correctionTo
-        )}`,
+        badge: res
+          ? `Ledger Updated: ${formatINR(parsed.correctionFrom)} → ${formatINR(
+              parsed.correctionTo
+            )}`
+          : `Preview Updated: ${formatINR(parsed.correctionFrom)} → ${formatINR(
+              parsed.correctionTo
+            )}`,
         spokenText: spokenMsg,
         balanceInfo: res ? `Updated Balance: ${formatINR(res.newBalance)} Due` : undefined,
       });
@@ -275,8 +281,12 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
     handleToggleMic();
   };
 
+  const hasUnresolvedAmount = Boolean(unclearToken && disambiguationOptions.length > 0);
+  const missingCustomerForUdhaar = billType === 'udhaar' && !customerName.trim();
+  const canSave = amount > 0 && !hasUnresolvedAmount && !missingCustomerForUdhaar;
+
   const handleSave = () => {
-    if (!amount || amount <= 0) return;
+    if (!canSave) return;
     const result = onSaveBill({
       customerId: createNewMode ? undefined : selectedCustomerId,
       newCustomerName:
@@ -632,12 +642,22 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
         </div>
 
         {/* Bottom CTA */}
-        <div className="p-4 border-t border-slate-100 bg-white">
+        <div className="p-4 border-t border-slate-100 bg-white space-y-2">
+          {hasUnresolvedAmount && (
+            <p className="text-[11px] font-bold text-orange-600 text-center">
+              Tap {disambiguationOptions.map((o) => formatINR(o)).join(' or ')} above to confirm the uncertain amount before saving.
+            </p>
+          )}
+          {missingCustomerForUdhaar && !hasUnresolvedAmount && (
+            <p className="text-[11px] font-bold text-orange-600 text-center">
+              Please enter or speak a customer name for Udhaar.
+            </p>
+          )}
           <button
             onClick={handleSave}
-            disabled={!amount || amount <= 0}
+            disabled={!canSave}
             className={`w-full py-3.5 rounded-2xl font-extrabold text-base flex items-center justify-center gap-2 transition ${
-              amount > 0
+              canSave
                 ? 'bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white shadow-md shadow-emerald-600/20'
                 : 'bg-slate-200 text-slate-400 cursor-not-allowed'
             }`}

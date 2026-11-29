@@ -19,6 +19,7 @@ interface SyncStatusScreenProps {
   tripExpenses: TripExpenseRecord[];
   onSyncNow: () => void;
   onResetDemo: () => void;
+  onLoadSampleData: () => void;
   onDeleteTransaction: (txId: string) => void;
   onDeleteTripExpense: (expId: string) => void;
   onClose: () => void;
@@ -31,6 +32,7 @@ export const SyncStatusScreen: React.FC<SyncStatusScreenProps> = ({
   tripExpenses,
   onSyncNow,
   onResetDemo,
+  onLoadSampleData,
   onDeleteTransaction,
   onDeleteTripExpense,
   onClose,
@@ -184,14 +186,21 @@ export const SyncStatusScreen: React.FC<SyncStatusScreenProps> = ({
             </div>
           </div>
 
-          <div className="flex gap-2.5">
+          <div className="flex gap-2">
+            <button
+              onClick={onLoadSampleData}
+              className="py-3.5 px-3 rounded-2xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1 transition"
+              title="Load realistic sample demo records"
+            >
+              Load Demo
+            </button>
             <button
               onClick={onResetDemo}
-              className="py-3.5 px-4 rounded-2xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition"
-              title="Reset Demo Data"
+              className="py-3.5 px-3 rounded-2xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-1 transition"
+              title="Clear all records"
             >
-              <RotateCcw className="w-4 h-4" />
-              Reset
+              <RotateCcw className="w-3.5 h-3.5" />
+              Clear
             </button>
             <button
               onClick={onSyncNow}

@@ -351,24 +351,163 @@ export const QRBillsScreen: React.FC<QRBillsScreenProps> = ({
                 })}
             </div>
 
-            {/* Scanned Bill Summary & Actions */}
+            {/* Scanned Bill Summary & Custom/Manual Items */}
             <div className="bg-white border border-slate-200 rounded-3xl p-4 space-y-3 shadow-xs">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold text-slate-600">
                   Selected Items ({bill.items.length})
                 </span>
-                <span className="text-xl font-extrabold text-slate-900">
-                  Total: {formatINR(totalAmount)}
-                </span>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => {
+                      setAddingManual((v) => !v);
+                      setItemNameInput('');
+                      setItemPriceInput('');
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:underline"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Manual Add
+                  </button>
+                  <span className="text-xl font-extrabold text-slate-900">
+                    {formatINR(totalAmount)}
+                  </span>
+                </div>
               </div>
+
+              {/* Manual Add Inline Row */}
+              {addingManual && (
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-2.5 flex items-center gap-2">
+                  <input
+                    value={itemNameInput}
+                    onChange={(e) => setItemNameInput(e.target.value)}
+                    placeholder="Item (e.g. 1 kg Sugar)"
+                    className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
+                  />
+                  <input
+                    type="number"
+                    value={itemPriceInput}
+                    onChange={(e) => setItemPriceInput(e.target.value)}
+                    placeholder="₹"
+                    className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold bg-white"
+                  />
+                  <button
+                    onClick={() => {
+                      if (!itemNameInput.trim()) return;
+                      const p = parseInt(itemPriceInput, 10);
+                      onUpdateBillItems([
+                        ...bill.items,
+                        {
+                          id: `qr-${Date.now()}`,
+                          name: itemNameInput.trim(),
+                          price: isNaN(p) ? null : p,
+                        },
+                      ]);
+                      setAddingManual(false);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold"
+                  >
+                    Add
+                  </button>
+                </div>
+              )}
+
+              {/* Current Bill Items with Inline Edit & Delete */}
+              {bill.items.length > 0 && (
+                <div className="space-y-1.5 border-t border-slate-100 pt-2">
+                  {bill.items.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 text-xs py-1"
+                    >
+                      {editingItemId === item.id ? (
+                        <div className="flex-1 flex items-center gap-1.5">
+                          <input
+                            value={itemNameInput}
+                            onChange={(e) => setItemNameInput(e.target.value)}
+                            className="flex-1 px-2 py-1 rounded-lg border border-slate-300 text-xs font-semibold"
+                          />
+                          <input
+                            type="number"
+                            value={itemPriceInput}
+                            onChange={(e) => setItemPriceInput(e.target.value)}
+                            placeholder="₹"
+                            className="w-16 px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold"
+                          />
+                          <button
+                            onClick={() => {
+                              const p = parseInt(itemPriceInput, 10);
+                              onUpdateBillItems(
+                                bill.items.map((x) =>
+                                  x.id === item.id
+                                    ? {
+                                        ...x,
+                                        name: itemNameInput.trim() || x.name,
+                                        price: isNaN(p) ? null : p,
+                                      }
+                                    : x
+                                )
+                              );
+                              setEditingItemId(null);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="font-semibold text-slate-800 truncate">
+                            {item.name}
+                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              className={`font-extrabold ${
+                                item.price === null ? 'text-orange-600' : 'text-slate-900'
+                              }`}
+                            >
+                              {item.price !== null ? formatINR(item.price) : 'Missing ₹'}
+                            </span>
+                            <button
+                              onClick={() => {
+                                setEditingItemId(item.id);
+                                setItemNameInput(item.name);
+                                setItemPriceInput(item.price !== null ? String(item.price) : '');
+                              }}
+                              className="p-1 rounded-lg hover:bg-slate-100 text-slate-500"
+                              aria-label="Edit bill item"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() =>
+                                onUpdateBillItems(bill.items.filter((x) => x.id !== item.id))
+                              }
+                              className="p-1 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600"
+                              aria-label="Delete bill item"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {missingPriceItem && (
                 <div className="bg-orange-50 border border-orange-200 rounded-2xl p-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 text-orange-600 shrink-0" />
-                    <p className="text-xs font-extrabold text-orange-800">
-                      Missing price for {missingPriceItem.name}?
-                    </p>
+                    <div>
+                      <p className="text-xs font-extrabold text-orange-800">
+                        Missing price for {missingPriceItem.name}?
+                      </p>
+                      <p className="text-[11px] text-orange-700">
+                        Tap edit or speak price before finalizing
+                      </p>
+                    </div>
                   </div>
                   <button
                     onClick={() => {
@@ -396,30 +535,47 @@ export const QRBillsScreen: React.FC<QRBillsScreenProps> = ({
                   <span>{isVoiceAdding ? 'Listening...' : 'Voice Add'}</span>
                 </button>
                 <button
-                  onClick={() => setMode('receipt')}
-                  className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition"
+                  onClick={() => handleVoiceAddItem('Ek kilo sugar add karo')}
+                  className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition truncate"
                 >
-                  Digital Receipt →
+                  + “Ek kilo sugar”
                 </button>
               </div>
+
+              <button
+                onClick={() => setMode('receipt')}
+                className="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition"
+              >
+                Digital Receipt &amp; QR →
+              </button>
 
               {bill.items.length > 0 && (
                 <div className="space-y-2 pt-1">
                   {/* Option 1: Customer Pays Right There */}
                   <button
+                    disabled={Boolean(missingPriceItem)}
                     onClick={() => {
                       onPayViaUPI();
                       setMode('receipt');
                     }}
-                    className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition"
+                    className={`w-full py-3 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 transition ${
+                      missingPriceItem
+                        ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                        : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                    }`}
                   >
                     <span>Pay Now via UPI ({formatINR(totalAmount)})</span>
                   </button>
 
                   {/* Option 2: Send to Shopkeeper & Pay After Receiving */}
                   <button
+                    disabled={Boolean(missingPriceItem)}
                     onClick={() => onSendToShopkeeperSupply(forwardTo)}
-                    className="w-full py-3 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition"
+                    className={`w-full py-3 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 transition ${
+                      missingPriceItem
+                        ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                        : 'bg-orange-600 hover:bg-orange-700 text-white shadow-sm'
+                    }`}
                   >
                     <span>Send to Shopkeeper • Pay After Receiving</span>
                   </button>
