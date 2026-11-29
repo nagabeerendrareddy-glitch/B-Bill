@@ -35,7 +35,7 @@ import { QRBillsScreen } from './screens/QRBillsScreen';
 import { VoiceBillOverlay } from './screens/VoiceBillOverlay';
 import { SyncStatusScreen } from './screens/SyncStatusScreen';
 
-const STORAGE_KEY = 'b-bill-prototype-state-v3';
+const STORAGE_KEY = 'b-bill-prototype-state-v4';
 
 const AVATAR_COLORS = [
   'bg-teal-600 text-white',

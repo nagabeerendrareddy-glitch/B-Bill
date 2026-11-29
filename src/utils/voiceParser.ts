@@ -91,24 +91,6 @@ export function parseRetailerVoiceCommand(
     };
   }
 
-  // Known preset check for Sunita Aunty noisy demo
-  if (lower.includes('sunita') && lower.includes('240') && lower.includes('atta')) {
-    const sunita = customers.find((c) => c.name.toLowerCase().includes('sunita'));
-    return {
-      rawTranscript: transcript,
-      isCorrection: false,
-      customerName: sunita?.name || 'Sunita Aunty',
-      matchedCustomerId: sunita?.id,
-      isUnknownCustomer: !sunita,
-      itemsSummary: '2 kg Atta, 1L Oil',
-      amount: 240,
-      type: 'udhaar',
-      unclearToken: '240',
-      disambiguationOptions: [240, 340],
-      disambiguationPrompt: 'Aapne 240 kaha ya 340?',
-    };
-  }
-
   // Known Hinglish preset: "Do kilo rice aur ek litre oil – total 250"
   if (lower.includes('rice') && lower.includes('oil') && lower.includes('250')) {
     return {
@@ -438,7 +420,7 @@ export function parseUniversalVoiceIntent(
   if (!hasRecognizedSignal) {
     return {
       kind: 'unclear',
-      reason: `Did not understand "${clean}". Try saying a customer, item & amount (e.g. "Sunita 240 udhaar") or a command like "Open Khata".`,
+      reason: `Did not understand "${clean}". Try saying a customer, item & amount (e.g. "Rajesh 240 udhaar") or a command like "Open Khata".`,
     };
   }
 

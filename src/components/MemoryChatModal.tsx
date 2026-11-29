@@ -79,7 +79,7 @@ export const MemoryChatModal: React.FC<MemoryChatModalProps> = ({
       lower.includes('memory')
     ) {
       if (state.memoryNotes.length === 0) {
-        return 'I have no custom notes saved yet. Tell me something like "Remember Sunita pays on Friday" and I will remember it forever!';
+        return 'I have no custom notes saved yet. Tell me something like "Remember Rajesh pays on Friday" and I will remember it forever!';
       }
       return `Here is everything you asked me to remember (${state.memoryNotes.length}):\n${state.memoryNotes
         .map((n, i) => `${i + 1}. 📌 ${n}`)

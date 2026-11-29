@@ -444,12 +444,6 @@ export const UI_STRINGS: Record<LanguageCode, {
 };
 
 const DISPLAY_NAME_MAP: Record<string, Partial<Record<LanguageCode, string>>> = {
-  'Sunita Aunty': {
-    hi: 'सुनीता आंटी',
-    te: 'సునీత ఆంటీ',
-    ta: 'சுனிதா ஆன்டி',
-    mr: 'सुनीता काकू',
-  },
   'Rajesh Garage': {
     hi: 'राजेश गैरेज',
     te: 'రాజేష్ గ్యారేజ్',

@@ -61,9 +61,9 @@ interface VoiceBillOverlayProps {
 
 const PRESETS = [
   {
-    id: 'preset-sunita',
-    label: 'Bill: "Sunita aunty ko 240 baaki"',
-    text: 'Sunita aunty ko do kilo atta aur tel diya, 240 baaki likh lo.',
+    id: 'preset-ramesh',
+    label: 'Bill: "Ramesh ko 240 baaki"',
+    text: 'Ramesh ko do kilo atta aur tel diya, 240 baaki likh lo.',
   },
   {
     id: 'preset-add-item',
@@ -550,7 +550,7 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
             <input
               value={customCmd}
               onChange={(e) => setCustomCmd(e.target.value)}
-              placeholder='Type any command (e.g. "Record payment 500 from Sunita")'
+              placeholder='Type any command (e.g. "Record payment 500 from Rajesh")'
               className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 outline-none focus:border-slate-900"
             />
             <button

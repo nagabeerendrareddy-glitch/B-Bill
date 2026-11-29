@@ -38,8 +38,8 @@ interface WhatsAppBotModalProps {
 
 const VOICE_NOTE_PRESETS = [
   {
-    label: '🎤 "Sunita aunty ko 240 baaki"',
-    text: 'Sunita aunty ko do kilo atta aur tel diya, 240 baaki likh lo.',
+    label: '🎤 "Ramesh ko 240 baaki"',
+    text: 'Ramesh ko do kilo atta aur tel diya, 240 baaki likh lo.',
     kind: 'shop' as const,
   },
   {
@@ -252,7 +252,7 @@ export const WhatsAppBotModal: React.FC<WhatsAppBotModalProps> = ({
             className="flex-1 bg-white rounded-full px-4 py-2 text-xs font-medium text-slate-800 outline-none border border-slate-200"
           />
           <button
-            onClick={() => handleSendCommand(inputText || 'Sunita aunty ko 150 udhaar', !inputText)}
+            onClick={() => handleSendCommand(inputText || 'Ramesh ko 150 udhaar', !inputText)}
             className="w-9 h-9 rounded-full bg-[#00A884] hover:bg-[#008F70] text-white flex items-center justify-center shadow-xs transition"
             aria-label="Send"
           >
