@@ -156,6 +156,26 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
     setConfirmationBanner(null);
     const intent = parseUniversalVoiceIntent(text, customers);
 
+    if (intent.kind === 'cancel') {
+      stopMicRef.current?.();
+      setIsListening(false);
+      try {
+        window.speechSynthesis?.cancel();
+      } catch {
+        // Ignore
+      }
+      onClose();
+      return;
+    }
+
+    if (intent.kind === 'unclear') {
+      setMicError(intent.reason);
+      setDisambiguationPrompt(intent.reason);
+      setDisambiguationOptions([]);
+      speakText(intent.reason, language);
+      return;
+    }
+
     if (intent.kind === 'navigate_tab') {
       speakText(`Opening ${intent.label}`, language);
       onClose();

@@ -71,8 +71,10 @@ export function parseRetailerVoiceCommand(
   const clean = normalizeNumbers(transcript.trim());
   const lower = clean.toLowerCase();
 
-  // Check for correction pattern e.g. "240 nahi, 340 tha" or "not 240, 340"
-  const correctionMatch = lower.match(/(\d{2,6})\s*(?:nahi|na|not|instead|bhi nahi)[^0-9]*(\d{2,6})/);
+  // Check for correction pattern e.g. "240 nahi, 340 tha", "240, no, 340", "not 240, it was 340"
+  const correctionMatch =
+    lower.match(/(\d{2,6})\s*,?\s*(?:nahi|na|no|not|instead|bhi nahi)\b[^0-9]*(\d{2,6})/) ||
+    lower.match(/\b(?:not|nahi|instead of)\s*(\d{2,6})\b[^0-9]+(\d{2,6})/);
   if (correctionMatch) {
     const fromAmt = parseInt(correctionMatch[1], 10);
     const toAmt = parseInt(correctionMatch[2], 10);
@@ -252,6 +254,8 @@ export function parseTripExpenseVoice(transcript: string): ParsedTripExpense {
 }
 
 export type UniversalVoiceAction =
+  | { kind: 'cancel' }
+  | { kind: 'unclear'; reason: string }
   | { kind: 'navigate_tab'; tab: 'home' | 'accounts' | 'expenses' | 'qr'; label: string }
   | { kind: 'open_customer'; customerId: string; customerName: string }
   | { kind: 'open_shop_catalog' }
@@ -268,7 +272,16 @@ export function parseUniversalVoiceIntent(
   transcript: string,
   customers: Customer[]
 ): UniversalVoiceAction {
-  const lower = transcript.trim().toLowerCase();
+  const clean = transcript.trim();
+  const lower = clean.toLowerCase();
+
+  // 0. Empty or Stop / Cancel commands
+  if (!clean) {
+    return { kind: 'unclear', reason: 'No speech detected. Please speak a bill, expense, or command.' };
+  }
+  if (/^(?:stop|cancel|band karo|ruko|close|exit)$/i.test(lower)) {
+    return { kind: 'cancel' };
+  }
 
   // 1. Add item to shop catalog: "Add item Sugar 60" / "Add shop item Engine Oil 450"
   const addItemMatch = transcript.match(
@@ -282,9 +295,9 @@ export function parseUniversalVoiceIntent(
     };
   }
 
-  // 1b. Save a Memory Bot note ("Remember ..." / "Yaad rakhna ...")
-  const rememberMatch = transcript.match(
-    /^(?:remember(?:\s+that)?|yaad\s+rakhna(?:\s+ki)?)\s+(.+)/i
+  // 1b. Save a Memory Bot note ("Remember ..." / "Please remember ..." / "Yaad rakhna ...")
+  const rememberMatch = clean.match(
+    /(?:^|\b(?:please|kindly)\s+)(?:remember(?:\s+that)?|yaad\s+rakhna(?:\s+ki)?)\s+(.+)/i
   );
   if (rememberMatch?.[1]) {
     return { kind: 'add_memory_note', note: rememberMatch[1].trim() };
@@ -337,12 +350,10 @@ export function parseUniversalVoiceIntent(
     }
   }
 
-  // 2. Send bill via WhatsApp: "Send bill to Sunita" / "Share bill on WhatsApp"
+  // 2. Send bill via WhatsApp: "Send bill to Sunita" / "Please send the bill to Rajesh"
   if (
-    lower.includes('send bill') ||
-    lower.includes('share bill') ||
-    lower.includes('whatsapp bill') ||
-    lower.includes('bill bhejo')
+    /\b(?:send|share|bhejo)\b.*\bbill\b/i.test(lower) ||
+    lower.includes('whatsapp bill')
   ) {
     const matched = customers.find((c) =>
       lower.includes(c.name.toLowerCase().split(' ')[0])
@@ -416,10 +427,24 @@ export function parseUniversalVoiceIntent(
     };
   }
 
-  // 5. Default: Retailer Voice Bill / Correction
+  // 5. Default: Retailer Voice Bill / Correction — ask if neither correction, amount, customer, nor known items matched
+  const parsedRetailer = parseRetailerVoiceCommand(clean, customers);
+  const hasRecognizedSignal =
+    parsedRetailer.isCorrection ||
+    parsedRetailer.amount !== null ||
+    Boolean(parsedRetailer.matchedCustomerId) ||
+    parsedRetailer.itemsSummary !== 'General Groceries';
+
+  if (!hasRecognizedSignal) {
+    return {
+      kind: 'unclear',
+      reason: `Did not understand "${clean}". Try saying a customer, item & amount (e.g. "Sunita 240 udhaar") or a command like "Open Khata".`,
+    };
+  }
+
   return {
     kind: 'retailer_bill',
-    parsed: parseRetailerVoiceCommand(transcript, customers),
+    parsed: parsedRetailer,
   };
 }
 
