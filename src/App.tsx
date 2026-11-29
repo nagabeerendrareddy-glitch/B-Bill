@@ -34,7 +34,7 @@ import { QRBillsScreen } from './screens/QRBillsScreen';
 import { VoiceBillOverlay } from './screens/VoiceBillOverlay';
 import { SyncStatusScreen } from './screens/SyncStatusScreen';
 
-const STORAGE_KEY = 'b-bill-prototype-state-v2';
+const STORAGE_KEY = 'b-bill-prototype-state-v3';
 
 const AVATAR_COLORS = [
   'bg-teal-600 text-white',
@@ -49,30 +49,31 @@ function loadInitialState(): AppState {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AppState>;
       return {
-        ...INITIAL_APP_STATE,
+        ...SAMPLE_DEMO_STATE,
         ...parsed,
-        customers: Array.isArray(parsed.customers) ? parsed.customers : [],
-        transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
-        tripExpenses: Array.isArray(parsed.tripExpenses) ? parsed.tripExpenses : [],
+        customers: Array.isArray(parsed.customers) ? parsed.customers : SAMPLE_DEMO_STATE.customers,
+        transactions: Array.isArray(parsed.transactions) ? parsed.transactions : SAMPLE_DEMO_STATE.transactions,
+        trips: Array.isArray(parsed.trips) ? parsed.trips : SAMPLE_DEMO_STATE.trips,
+        tripExpenses: Array.isArray(parsed.tripExpenses) ? parsed.tripExpenses : SAMPLE_DEMO_STATE.tripExpenses,
         shopItems: Array.isArray(parsed.shopItems) ? parsed.shopItems : [],
         supplyOrders: Array.isArray(parsed.supplyOrders) ? parsed.supplyOrders : [],
         memoryNotes: Array.isArray(parsed.memoryNotes) ? parsed.memoryNotes : [],
         chatHistory:
           Array.isArray(parsed.chatHistory) && parsed.chatHistory.length > 0
             ? parsed.chatHistory
-            : INITIAL_APP_STATE.chatHistory,
+            : SAMPLE_DEMO_STATE.chatHistory,
         currentUser: parsed.currentUser || null,
         savedProfiles: parsed.savedProfiles || {},
-        shopName: parsed.shopName || INITIAL_APP_STATE.shopName,
+        shopName: parsed.shopName || SAMPLE_DEMO_STATE.shopName,
         digitalBill: parsed.digitalBill
-          ? { ...INITIAL_APP_STATE.digitalBill, ...parsed.digitalBill }
-          : INITIAL_APP_STATE.digitalBill,
+          ? { ...SAMPLE_DEMO_STATE.digitalBill, ...parsed.digitalBill }
+          : SAMPLE_DEMO_STATE.digitalBill,
       };
     }
   } catch {
     // Ignore parse error
   }
-  return INITIAL_APP_STATE;
+  return SAMPLE_DEMO_STATE;
 }
 
 export function App() {
@@ -649,12 +650,7 @@ export function App() {
         {showSplash && (
           <SplashLoader
             key={splashKey}
-            onComplete={() => {
-              setShowSplash(false);
-              if (!state.currentUser) {
-                setLoginModalOpen(true);
-              }
-            }}
+            onComplete={() => setShowSplash(false)}
           />
         )}
         <TopBar

@@ -39,10 +39,29 @@ const ITEM_DICTIONARY: Record<string, string> = {
   chai: 'Tea',
   biscuit: 'Biscuits',
   soap: 'Soap',
+  'आटा': 'Atta',
+  'चावल': 'Rice',
+  'तेल': 'Oil',
+  'चीनी': 'Sugar',
+  'शक्कर': 'Sugar',
+  'दाल': 'Dal',
+  'दूध': 'Milk',
+  'नमक': 'Salt',
+  'బియ్యం': 'Rice',
+  'నూనె': 'Oil',
+  'పాలు': 'Milk',
+  'பால்': 'Milk',
+  'எண்ணெய்': 'Oil',
+  'அரிசி': 'Rice',
 };
 
 function normalizeNumbers(text: string): string {
-  return text.replace(/(\d),(\d)/g, '$1$2');
+  // Convert Devanagari (०-९), Telugu (౦-౯), Tamil (௦-௯) digits to ASCII 0-9
+  const mapped = text
+    .replace(/[\u0966-\u096F]/g, (c) => String(c.charCodeAt(0) - 0x0966))
+    .replace(/[\u0C66-\u0C6F]/g, (c) => String(c.charCodeAt(0) - 0x0C66))
+    .replace(/[\u0BE6-\u0BEF]/g, (c) => String(c.charCodeAt(0) - 0x0BE6));
+  return mapped.replace(/(\d),(\d)/g, '$1$2');
 }
 
 export function parseRetailerVoiceCommand(
@@ -156,7 +175,11 @@ export function parseRetailerVoiceCommand(
     lower.includes('baki') ||
     lower.includes('likh') ||
     lower.includes('credit') ||
-    lower.includes('due');
+    lower.includes('due') ||
+    clean.includes('उधार') ||
+    clean.includes('बाकी') ||
+    clean.includes('బాకీ') ||
+    clean.includes('கடன்');
 
   return {
     rawTranscript: transcript,
