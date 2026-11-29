@@ -950,6 +950,24 @@ export function App() {
             if (latest) requestDeleteTransaction(latest);
             else showToast('No bill to delete');
           }}
+          onGoToGeneratedBill={(items, customerName) => {
+            setState((prev) => ({
+              ...prev,
+              digitalBill: {
+                ...prev.digitalBill,
+                id: `BILL-${Date.now().toString().slice(-5)}`,
+                billNo: `#BB-${Date.now().toString().slice(-5)}`,
+                shopName: `${prev.shopName} (${customerName})`,
+                items: items.map((it, i) => ({
+                  id: `qr-${Date.now()}-${i}`,
+                  name: it.name,
+                  price: it.price,
+                })),
+                status: 'unpaid',
+              },
+            }));
+            setActiveTab('qr');
+          }}
           onAddTripExpense={(location, items) =>
             handleAddTripExpense({
               tripId: state.activeTripId,
