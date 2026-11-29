@@ -1,4 +1,4 @@
-import { Customer, ExpenseCategory, QRBillItem, TxType } from '../types';
+import { Customer, ExpenseCategory, LanguageCode, QRBillItem, TxType } from '../types';
 
 export interface ParsedVoiceBill {
   rawTranscript: string;
@@ -242,6 +242,13 @@ export type UniversalVoiceAction =
   | { kind: 'open_customer'; customerId: string; customerName: string }
   | { kind: 'open_shop_catalog' }
   | { kind: 'open_sync' }
+  | { kind: 'open_modal'; modal: 'memory_bot' | 'whatsapp_bot' | 'login' | 'replay_splash' }
+  | { kind: 'switch_language'; language: LanguageCode; label: string }
+  | { kind: 'sync_now' }
+  | { kind: 'toggle_offline'; offline: boolean }
+  | { kind: 'add_trip'; route: string; vehicleNumber: string }
+  | { kind: 'pay_qr_upi' }
+  | { kind: 'delete_last_tx' }
   | { kind: 'add_shop_item'; name: string; price: number }
   | { kind: 'send_bill_whatsapp'; targetName: string }
   | { kind: 'record_payment'; customerId?: string; customerName: string; amount: number; method: 'Cash' | 'UPI' }
@@ -285,7 +292,69 @@ export function parseUniversalVoiceIntent(
     return { kind: 'add_memory_note', note: rememberMatch[1].trim() };
   }
 
-  // 1c. Switch Persona Mode ("Kirana mode" / "Driver mode" / "Buyer mode" + Hindi aliases)
+  // 1c. Switch Language ("Switch to Hindi" / "Telugu" / "Tamil" / "Marathi" / "English")
+  if (
+    /\b(?:switch|change|set|use)?\s*(?:to\s+)?(?:hindi|हिन्दी)\b/i.test(lower) ||
+    clean.includes('हिन्दी')
+  ) {
+    return { kind: 'switch_language', language: 'hi', label: 'हिन्दी' };
+  }
+  if (/\b(?:telugu)\b/i.test(lower) || clean.includes('తెలుగు')) {
+    return { kind: 'switch_language', language: 'te', label: 'తెలుగు' };
+  }
+  if (/\b(?:tamil)\b/i.test(lower) || clean.includes('தமிழ்')) {
+    return { kind: 'switch_language', language: 'ta', label: 'தமிழ்' };
+  }
+  if (/\b(?:marathi)\b/i.test(lower) || clean.includes('मराठी')) {
+    return { kind: 'switch_language', language: 'mr', label: 'मराठी' };
+  }
+  if (/\b(?:switch|change|set)\s*(?:to\s+)?english\b/i.test(lower)) {
+    return { kind: 'switch_language', language: 'en', label: 'English' };
+  }
+
+  // 1c2. Offline / Online / Sync Now
+  if (/\b(?:go\s+offline|enable\s+offline|offline\s+mode)\b/i.test(lower)) {
+    return { kind: 'toggle_offline', offline: true };
+  }
+  if (/\b(?:sync\s+now|go\s+online|sync\s+all|sync\s+records)\b/i.test(lower)) {
+    return { kind: 'sync_now' };
+  }
+
+  // 1c3. Open Modals (Memory Bot, WhatsApp Bot, Login, Replay Splash)
+  if (lower.includes('memory') || lower.includes('chatbot') || lower.includes('ai bot')) {
+    return { kind: 'open_modal', modal: 'memory_bot' };
+  }
+  if (lower.includes('whatsapp bot')) {
+    return { kind: 'open_modal', modal: 'whatsapp_bot' };
+  }
+  if (lower.includes('login') || lower.includes('switch user') || lower.includes('sign in')) {
+    return { kind: 'open_modal', modal: 'login' };
+  }
+  if (lower.includes('replay splash')) {
+    return { kind: 'open_modal', modal: 'replay_splash' };
+  }
+
+  // 1c4. Add Custom Trip ("Add trip Pune to Mumbai MH-12-AB-1234")
+  const tripMatch = clean.match(
+    /(?:add|new|start)\s+trip\s+([a-zA-Z]+)\s+(?:to|->|→)\s+([a-zA-Z]+)(?:\s+([A-Z0-9-]+))?/i
+  );
+  if (tripMatch) {
+    return {
+      kind: 'add_trip',
+      route: `${tripMatch[1]} → ${tripMatch[2]}`,
+      vehicleNumber: (tripMatch[3] || 'TRUCK-01').toUpperCase(),
+    };
+  }
+
+  // 1c5. Pay QR Bill via UPI or Delete Last Bill
+  if (/\b(?:pay\s+(?:qr\s+)?bill|pay\s+via\s+upi|pay\s+upi)\b/i.test(lower)) {
+    return { kind: 'pay_qr_upi' };
+  }
+  if (/\b(?:delete|undo|remove)\s+last\s+(?:bill|record|transaction)\b/i.test(lower)) {
+    return { kind: 'delete_last_tx' };
+  }
+
+  // 1c6. Switch Persona Mode ("Kirana mode" / "Driver mode" / "Buyer mode" + Hindi aliases)
   if (
     lower.includes('kirana mode') ||
     lower.includes('shop mode') ||

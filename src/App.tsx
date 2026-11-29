@@ -930,6 +930,26 @@ export function App() {
             setActiveTab('home');
             handlePersonaChange(nextPersona);
           }}
+          onOpenModal={(modal) => {
+            if (modal === 'memory_bot') setMemoryBotOpen(true);
+            else if (modal === 'whatsapp_bot') setWhatsAppBotOpen(true);
+            else if (modal === 'login') setLoginModalOpen(true);
+            else if (modal === 'replay_splash') {
+              setSplashKey((k) => k + 1);
+              setShowSplash(true);
+            }
+          }}
+          onSyncNow={handleSyncNow}
+          onToggleOffline={(offline) =>
+            setState((prev) => ({ ...prev, isOffline: offline }))
+          }
+          onAddTrip={handleAddTrip}
+          onPayQRViaUPI={handlePayViaUPI}
+          onDeleteLastTx={() => {
+            const latest = state.transactions[0];
+            if (latest) requestDeleteTransaction(latest);
+            else showToast('No bill to delete');
+          }}
           onAddTripExpense={(location, items) =>
             handleAddTripExpense({
               tripId: state.activeTripId,

@@ -56,6 +56,12 @@ interface VoiceBillOverlayProps {
   onRecordPayment: (customerId: string, amount: number, method: 'Cash' | 'UPI') => void;
   onAddMemoryNote: (note: string) => void;
   onSwitchPersona: (persona: 'shop' | 'driver' | 'buyer') => void;
+  onOpenModal: (modal: 'memory_bot' | 'whatsapp_bot' | 'login' | 'replay_splash') => void;
+  onSyncNow: () => void;
+  onToggleOffline: (offline: boolean) => void;
+  onAddTrip: (route: string, vehicleNumber: string) => void;
+  onPayQRViaUPI: () => void;
+  onDeleteLastTx: () => void;
   onAddTripExpense: (location: string, items: { category: 'Diesel' | 'Tolls' | 'Spares' | 'Repairs' | 'Food' | 'Other'; label: string; amount: number }[]) => void;
 }
 
@@ -109,6 +115,12 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
   onRecordPayment,
   onAddMemoryNote,
   onSwitchPersona,
+  onOpenModal,
+  onSyncNow,
+  onToggleOffline,
+  onAddTrip,
+  onPayQRViaUPI,
+  onDeleteLastTx,
   onAddTripExpense,
 }) => {
   const t = UI_STRINGS[language];
@@ -262,6 +274,63 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
       speakText(`Switching to ${label}`, language);
       onClose();
       onSwitchPersona(intent.persona);
+      return;
+    }
+
+    if (intent.kind === 'switch_language') {
+      onChangeLanguage(intent.language);
+      const msg = buildVoiceSampleGreeting(intent.language);
+      setConfirmationBanner({
+        badge: `Language Switched: ${intent.label}`,
+        spokenText: msg,
+      });
+      speakText(msg, intent.language);
+      return;
+    }
+
+    if (intent.kind === 'open_modal') {
+      speakText('Opening now', language);
+      onClose();
+      onOpenModal(intent.modal);
+      return;
+    }
+
+    if (intent.kind === 'sync_now') {
+      onSyncNow();
+      const msg = 'All offline records synced.';
+      setConfirmationBanner({ badge: 'Synced', spokenText: msg });
+      speakText(msg, language);
+      return;
+    }
+
+    if (intent.kind === 'toggle_offline') {
+      onToggleOffline(intent.offline);
+      const msg = intent.offline ? 'Offline mode enabled.' : 'Online mode enabled.';
+      setConfirmationBanner({ badge: msg, spokenText: msg });
+      speakText(msg, language);
+      return;
+    }
+
+    if (intent.kind === 'add_trip') {
+      onAddTrip(intent.route, intent.vehicleNumber);
+      const msg = `Started trip ${intent.route} for ${intent.vehicleNumber}.`;
+      setConfirmationBanner({ badge: `Trip Started: ${intent.route}`, spokenText: msg });
+      speakText(msg, language);
+      return;
+    }
+
+    if (intent.kind === 'pay_qr_upi') {
+      onPayQRViaUPI();
+      const msg = 'QR bill marked as paid via UPI.';
+      setConfirmationBanner({ badge: 'PAID via UPI ✓', spokenText: msg });
+      speakText(msg, language);
+      return;
+    }
+
+    if (intent.kind === 'delete_last_tx') {
+      speakText('Please confirm deleting the last bill.', language);
+      onClose();
+      onDeleteLastTx();
       return;
     }
 
