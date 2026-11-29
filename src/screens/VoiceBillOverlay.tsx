@@ -39,7 +39,11 @@ interface VoiceBillOverlayProps {
     amount: number;
     type: TxType;
   }) => { savedCustomerName: string; newBalance: number };
-  onCorrectLastAmount: (fromAmt: number, toAmt: number) => {
+  onCorrectLastAmount: (
+    fromAmt: number,
+    toAmt: number,
+    preferredCustomerId?: string
+  ) => {
     updatedCustomerName: string;
     newBalance: number;
   } | null;
@@ -258,7 +262,11 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
     const parsed = intent.parsed;
 
     if (parsed.isCorrection && parsed.correctionFrom && parsed.correctionTo) {
-      const res = onCorrectLastAmount(parsed.correctionFrom, parsed.correctionTo);
+      const res = onCorrectLastAmount(
+        parsed.correctionFrom,
+        parsed.correctionTo,
+        selectedCustomerId
+      );
       setAmount(parsed.correctionTo);
       setUnclearToken(undefined);
       setDisambiguationOptions([]);

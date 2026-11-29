@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   QrCode,
   Mic,
@@ -46,6 +46,45 @@ export const QRBillsScreen: React.FC<QRBillsScreenProps> = ({
   const [isScanningAnim, setIsScanningAnim] = useState(false);
   const [qrScanned, setQrScanned] = useState(false);
   const [copiedToast, setCopiedToast] = useState(false);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((tr) => tr.stop());
+      streamRef.current = null;
+    }
+    setCameraActive(false);
+  };
+
+  useEffect(() => {
+    return () => stopCamera();
+  }, []);
+
+  const handleStartLiveCamera = async () => {
+    setCameraError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Camera unavailable here — use Scan Shop QR below.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+      });
+      streamRef.current = stream;
+      setCameraActive(true);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+      }, 50);
+    } catch {
+      setCameraError('Camera permission denied — tap Scan Shop QR below.');
+    }
+  };
 
   // Scanned Shop Item + Quantity Picker state
   const catalogItems =
@@ -220,28 +259,56 @@ export const QRBillsScreen: React.FC<QRBillsScreenProps> = ({
           /* STEP 1: QR SCANNER PAGE */
           <div className="space-y-4">
             <div className="relative rounded-3xl bg-slate-900 overflow-hidden p-6 flex flex-col items-center justify-center min-h-[280px] border border-slate-800">
-              <div className="relative w-44 h-44 border-2 border-emerald-400/50 rounded-2xl bg-white/95 flex flex-col items-center justify-center p-3 shadow-lg">
-                <p className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                  SCAN SHOP QR
-                </p>
-                <QRCodeSVG value={qrPayload} size={98} level="M" />
-                <p className="text-[10px] font-bold text-slate-700 mt-1 truncate max-w-full">
-                  {bill.shopName}
-                </p>
-                <div
-                  className={`absolute left-1 right-1 h-0.5 bg-emerald-500 shadow-[0_0_8px_#10b981] ${
-                    isScanningAnim ? 'animate-scan' : 'top-1/2'
-                  }`}
-                />
-              </div>
+              {cameraActive ? (
+                <div className="relative w-48 h-48 rounded-2xl overflow-hidden border-2 border-emerald-400 shadow-lg bg-black">
+                  <video
+                    ref={videoRef}
+                    playsInline
+                    muted
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute left-2 right-2 h-0.5 bg-emerald-400 shadow-[0_0_8px_#10b981] animate-scan" />
+                </div>
+              ) : (
+                <div className="relative w-44 h-44 border-2 border-emerald-400/50 rounded-2xl bg-white/95 flex flex-col items-center justify-center p-3 shadow-lg">
+                  <p className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1">
+                    SCAN SHOP QR
+                  </p>
+                  <QRCodeSVG value={qrPayload} size={98} level="M" />
+                  <p className="text-[10px] font-bold text-slate-700 mt-1 truncate max-w-full">
+                    {bill.shopName}
+                  </p>
+                  <div
+                    className={`absolute left-1 right-1 h-0.5 bg-emerald-500 shadow-[0_0_8px_#10b981] ${
+                      isScanningAnim ? 'animate-scan' : 'top-1/2'
+                    }`}
+                  />
+                </div>
+              )}
 
-              <button
-                onClick={handleSimulateScan}
-                className="mt-5 px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-md transition"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>{isScanningAnim ? 'Scanning...' : 'Scan Shop QR'}</span>
-              </button>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  onClick={() => {
+                    stopCamera();
+                    handleSimulateScan();
+                  }}
+                  className="px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-md transition"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>{isScanningAnim ? 'Scanning...' : 'Scan Shop QR'}</span>
+                </button>
+                <button
+                  onClick={cameraActive ? stopCamera : handleStartLiveCamera}
+                  className="px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition"
+                >
+                  {cameraActive ? 'Stop Camera' : 'Live Camera'}
+                </button>
+              </div>
+              {cameraError && (
+                <p className="text-[11px] text-orange-300 font-semibold mt-2 text-center">
+                  {cameraError}
+                </p>
+              )}
               <p className="text-[11px] text-slate-400 mt-2 text-center">
                 Opens the shop&apos;s entire items page with automatic pricing
               </p>

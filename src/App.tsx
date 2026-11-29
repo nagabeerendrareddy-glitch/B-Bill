@@ -296,10 +296,20 @@ export function App() {
     return { savedCustomerName: targetCustomer.name, newBalance };
   };
 
-  const handleCorrectLastAmount = (fromAmt: number, toAmt: number) => {
-    const targetTx = state.transactions.find(
-      (t) => t.amount === fromAmt && t.type === 'udhaar'
-    );
+  const handleCorrectLastAmount = (
+    fromAmt: number,
+    toAmt: number,
+    preferredCustomerId?: string
+  ) => {
+    const targetTx =
+      (preferredCustomerId &&
+        state.transactions.find(
+          (t) =>
+            t.customerId === preferredCustomerId &&
+            t.amount === fromAmt &&
+            t.type === 'udhaar'
+        )) ||
+      state.transactions.find((t) => t.amount === fromAmt && t.type === 'udhaar');
     if (!targetTx) return null;
 
     const updatedTxns = state.transactions.map((t) =>
