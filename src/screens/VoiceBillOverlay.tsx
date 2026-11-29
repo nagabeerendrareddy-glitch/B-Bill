@@ -205,6 +205,12 @@ export const VoiceBillOverlay: React.FC<VoiceBillOverlayProps> = ({
           spokenText: msg,
         });
         speakText(msg, language);
+      } else {
+        const msg = `Customer not found for ${intent.amount} rupees payment. Please say an existing customer name.`;
+        setDisambiguationPrompt(msg);
+        setDisambiguationOptions([]);
+        setMicError(msg);
+        speakText(msg, language);
       }
       return;
     }

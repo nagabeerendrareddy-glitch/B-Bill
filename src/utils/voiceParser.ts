@@ -290,28 +290,47 @@ export function parseUniversalVoiceIntent(
     return { kind: 'add_memory_note', note: rememberMatch[1].trim() };
   }
 
-  // 1c. Switch Persona Mode ("Kirana mode" / "Driver mode" / "Buyer mode")
-  if (lower.includes('kirana mode') || lower.includes('shop mode')) {
+  // 1c. Switch Persona Mode ("Kirana mode" / "Driver mode" / "Buyer mode" + Hindi aliases)
+  if (
+    lower.includes('kirana mode') ||
+    lower.includes('shop mode') ||
+    transcript.includes('दुकान') ||
+    transcript.includes('किराना')
+  ) {
     return { kind: 'switch_persona', persona: 'shop' };
   }
-  if (lower.includes('driver mode')) {
+  if (
+    lower.includes('driver mode') ||
+    transcript.includes('ड्राइवर') ||
+    transcript.includes('ट्रक')
+  ) {
     return { kind: 'switch_persona', persona: 'driver' };
   }
-  if (lower.includes('buyer mode')) {
+  if (
+    lower.includes('buyer mode') ||
+    transcript.includes('खरीदार') ||
+    transcript.includes('ग्राहक मोड')
+  ) {
     return { kind: 'switch_persona', persona: 'buyer' };
   }
 
   // 1d. Record Khata Debt Payment ("Record payment 500 from Sunita", "Sunita jama 500 UPI")
-  if (lower.includes('payment') || lower.includes('jama') || lower.includes('wapas')) {
+  if (
+    lower.includes('payment') ||
+    lower.includes('jama') ||
+    lower.includes('wapas') ||
+    transcript.includes('जमा') ||
+    transcript.includes('भुगतान')
+  ) {
     const matched = customers.find((c) =>
       lower.includes(c.name.toLowerCase().split(' ')[0])
     );
     const numMatch = normalizeNumbers(transcript).match(/\b(\d{2,6})\b/);
-    if (matched && numMatch) {
+    if (numMatch) {
       return {
         kind: 'record_payment',
-        customerId: matched.id,
-        customerName: matched.name,
+        customerId: matched?.id,
+        customerName: matched?.name || 'Unknown Customer',
         amount: parseInt(numMatch[1], 10),
         method: lower.includes('upi') ? 'UPI' : 'Cash',
       };
