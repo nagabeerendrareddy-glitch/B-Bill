@@ -55,6 +55,53 @@ const ITEM_DICTIONARY: Record<string, string> = {
   'அரிசி': 'Rice',
 };
 
+const WORD_TO_NUM: Record<string, string> = {
+  ek: '1',
+  one: '1',
+  do: '2',
+  two: '2',
+  teen: '3',
+  three: '3',
+  char: '4',
+  chaar: '4',
+  four: '4',
+  paanch: '5',
+  panch: '5',
+  five: '5',
+  chhe: '6',
+  six: '6',
+  saat: '7',
+  seven: '7',
+  aath: '8',
+  eight: '8',
+  nau: '9',
+  nine: '9',
+  das: '10',
+  ten: '10',
+  bees: '20',
+  twenty: '20',
+  aadha: '0.5',
+  half: '0.5',
+};
+
+const UNIT_PATTERN =
+  '(?:kg|kilo|kilos|g|gm|gms|gram|grams|l|ltr|litre|liter|litres|liters|ml|packet|packets|pkt|pcs|piece|pieces|dozen|bottle|bottles|bag|bags)';
+
+function normalizeUnit(rawUnit: string): string {
+  const u = rawUnit.toLowerCase();
+  if (u === 'kilo' || u === 'kilos' || u === 'kg') return 'kg';
+  if (u === 'l' || u === 'ltr' || u.startsWith('lit')) return 'L';
+  if (u === 'g' || u === 'gm' || u === 'gms' || u.startsWith('gram')) return 'g';
+  return u;
+}
+
+function replaceNumberWords(text: string): string {
+  return text.replace(
+    /\b(ek|one|do|two|teen|three|char|chaar|four|paanch|panch|five|chhe|six|saat|seven|aath|eight|nau|nine|das|ten|bees|twenty|aadha|half)\b/gi,
+    (m) => WORD_TO_NUM[m.toLowerCase()] || m
+  );
+}
+
 function normalizeNumbers(text: string): string {
   // Convert Devanagari (०-९), Telugu (౦-౯), Tamil (௦-௯) digits to ASCII 0-9
   const mapped = text
@@ -129,26 +176,50 @@ export function parseRetailerVoiceCommand(
     }
   }
 
-  // Extract items
+  // Extract items with arbitrary quantities & units (never confusing qty with price)
+  const qtyNormalized = replaceNumberWords(lower);
   const foundItems: string[] = [];
   for (const [key, label] of Object.entries(ITEM_DICTIONARY)) {
-    if (lower.includes(key)) {
-      if (lower.includes(`do kilo ${key}`) || lower.includes(`2 kg ${key}`) || lower.includes(`2 kilo ${key}`)) {
-        foundItems.push(`2 kg ${label}`);
-      } else if (lower.includes(`ek kilo ${key}`) || lower.includes(`1 kg ${key}`)) {
-        foundItems.push(`1 kg ${label}`);
-      } else if (lower.includes(`paanch kilo ${key}`) || lower.includes(`5 kg ${key}`)) {
-        foundItems.push(`5 kg ${label}`);
-      } else if (lower.includes(`ek litre ${key}`) || lower.includes(`1l ${key}`) || lower.includes(`1 litre ${key}`)) {
-        foundItems.push(`1L ${label}`);
-      } else {
+    if (qtyNormalized.includes(key)) {
+      const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const beforeRegex = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(${UNIT_PATTERN})\\s+(?:of\\s+)?${escapedKey}\\b`, 'i');
+      const afterRegex = new RegExp(`${escapedKey}\\s+(\\d+(?:\\.\\d+)?)\\s*(${UNIT_PATTERN})\\b`, 'i');
+      const countBeforeRegex = new RegExp(`(\\d+)\\s+${escapedKey}\\b`, 'i');
+
+      const mBefore = qtyNormalized.match(beforeRegex);
+      const mAfter = qtyNormalized.match(afterRegex);
+      const mCount = qtyNormalized.match(countBeforeRegex);
+
+      if (mBefore) {
+        const unit = normalizeUnit(mBefore[2]);
+        const formatted = unit === 'L' ? `${mBefore[1]}L ${label}` : `${mBefore[1]} ${unit} ${label}`;
+        if (!foundItems.includes(formatted)) foundItems.push(formatted);
+      } else if (mAfter) {
+        const unit = normalizeUnit(mAfter[2]);
+        const formatted = unit === 'L' ? `${mAfter[1]}L ${label}` : `${mAfter[1]} ${unit} ${label}`;
+        if (!foundItems.includes(formatted)) foundItems.push(formatted);
+      } else if (mCount) {
+        const formatted = `${mCount[1]} ${label}`;
+        if (!foundItems.includes(formatted)) foundItems.push(formatted);
+      } else if (!foundItems.some((f) => f.endsWith(label))) {
         foundItems.push(label);
       }
     }
   }
 
-  // Extract amount (prefer larger number >= 10)
-  const nums = (clean.match(/\b\d+\b/g) || []).map((n) => parseInt(n, 10));
+  // Extract amount: strip out any number tied to a quantity unit (e.g. "10 kg", "250 g", "3 litre")
+  const withoutQuantities = qtyNormalized.replace(
+    new RegExp(`\\b\\d+(?:\\.\\d+)?\\s*${UNIT_PATTERN}\\b`, 'gi'),
+    ' '
+  );
+  // Also strip plain count immediately before a known item name (e.g. "10 biscuit")
+  const itemKeysPattern = Object.keys(ITEM_DICTIONARY).join('|');
+  const withoutCounts = withoutQuantities.replace(
+    new RegExp(`\\b\\d+\\s+(?=(?:${itemKeysPattern})\\b)`, 'gi'),
+    ' '
+  );
+
+  const nums = (withoutCounts.match(/\b\d+\b/g) || []).map((n) => parseInt(n, 10));
   const amountCandidates = nums.filter((n) => n >= 10);
   const amount = amountCandidates.length > 0 ? amountCandidates[amountCandidates.length - 1] : null;
 
