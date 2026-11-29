@@ -16,6 +16,7 @@ import {
   UserProfile,
 } from './types';
 import { INITIAL_APP_STATE, SAMPLE_DEMO_STATE } from './data/demoData';
+import { UI_STRINGS } from './i18n';
 import { generateTxnId, getInitials } from './utils/format';
 import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
@@ -672,10 +673,10 @@ export function App() {
             <div className="space-y-1.5">
               {(
                 [
-                  { id: 'home', label: 'Home', Icon: Home },
-                  { id: 'accounts', label: 'Accounts / Khata', Icon: BookUser },
-                  { id: 'expenses', label: 'Trip Expenses', Icon: Truck },
-                  { id: 'qr', label: 'QR & Digital Bills', Icon: QrCode },
+                  { id: 'home', label: UI_STRINGS[state.language].navHome, Icon: Home },
+                  { id: 'accounts', label: UI_STRINGS[state.language].customerAccounts, Icon: BookUser },
+                  { id: 'expenses', label: UI_STRINGS[state.language].tripExpenses, Icon: Truck },
+                  { id: 'qr', label: UI_STRINGS[state.language].qrBills, Icon: QrCode },
                 ] as const
               ).map(({ id, label, Icon }) => (
                 <button
@@ -703,7 +704,7 @@ export function App() {
                 className="w-full mt-4 flex items-center justify-center gap-2 px-3.5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow-sm transition"
               >
                 <Mic className="w-4.5 h-4.5" />
-                <span>Speak / बोलें</span>
+                <span>{UI_STRINGS[state.language].speakLabel}</span>
               </button>
             </div>
 

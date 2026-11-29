@@ -39,7 +39,7 @@ import {
   Trip,
   TripExpenseRecord,
 } from '../types';
-import { UI_STRINGS } from '../i18n';
+import { UI_STRINGS, localizeDisplayName } from '../i18n';
 import { formatINR } from '../utils/format';
 
 interface HomeScreenProps {
@@ -167,7 +167,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         ) : (
           <>
             <Check className="w-4 h-4" />
-            <span>Synced • All records up to date</span>
+            <span>{t.syncedBanner}</span>
           </>
         )}
       </button>
@@ -183,7 +183,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           }`}
         >
           <Store className="w-3.5 h-3.5" />
-          <span>Kirana</span>
+          <span>{t.personaKirana}</span>
         </button>
         <button
           onClick={() => onChangePersona('driver')}
@@ -194,7 +194,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           }`}
         >
           <Truck className="w-3.5 h-3.5" />
-          <span>Driver</span>
+          <span>{t.personaDriver}</span>
         </button>
         <button
           onClick={() => onChangePersona('buyer')}
@@ -205,7 +205,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           }`}
         >
           <ShoppingBag className="w-3.5 h-3.5" />
-          <span>Buyer</span>
+          <span>{t.personaBuyer}</span>
         </button>
       </div>
 
@@ -219,26 +219,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-bold">
                 <Banknote className="w-4 h-4" />
-                <span>Aaj ka Dukaan Hisaab • Drawer Check</span>
+                <span>{t.drawerCheckTitle}</span>
               </div>
               <button
                 onClick={() => onOpenWhatsApp('Self / Accountant', drawerSummaryText)}
                 className="px-2.5 py-1 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold transition"
               >
-                Share Hisaab
+                {t.shareHisaab}
               </button>
             </div>
             <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-800">
               <div>
-                <p className="text-[10px] text-slate-400">Cash in Drawer</p>
+                <p className="text-[10px] text-slate-400">{t.cashInDrawer}</p>
                 <p className="text-sm font-extrabold text-white">{formatINR(cashInDrawer)}</p>
               </div>
               <div>
-                <p className="text-[10px] text-slate-400">UPI Received</p>
+                <p className="text-[10px] text-slate-400">{t.upiReceived}</p>
                 <p className="text-sm font-extrabold text-emerald-400">{formatINR(upiReceived)}</p>
               </div>
               <div>
-                <p className="text-[10px] text-slate-400">Udhaar Due</p>
+                <p className="text-[10px] text-slate-400">{t.udhaarDue}</p>
                 <p className="text-sm font-extrabold text-orange-400">{formatINR(outstanding)}</p>
               </div>
             </div>
@@ -297,28 +297,28 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               className="bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-2xl py-3 px-2 flex flex-col items-center gap-1.5 transition"
             >
               <Mic className="w-5 h-5 text-emerald-700" />
-              <span className="text-[11px] font-bold text-emerald-900">Voice Bill</span>
+              <span className="text-[11px] font-bold text-emerald-900">{t.voiceBillBtn}</span>
             </button>
             <button
               onClick={() => onNavigateTab('accounts')}
               className="bg-white border border-slate-200 hover:border-slate-300 rounded-2xl py-3 px-2 flex flex-col items-center gap-1.5 transition"
             >
               <BookUser className="w-5 h-5 text-slate-900" />
-              <span className="text-[11px] font-bold text-slate-700">Khata</span>
+              <span className="text-[11px] font-bold text-slate-700">{t.khataBtn}</span>
             </button>
             <button
               onClick={onOpenShopCatalog}
               className="bg-white border border-slate-200 hover:border-slate-300 rounded-2xl py-3 px-2 flex flex-col items-center gap-1.5 transition"
             >
               <Store className="w-5 h-5 text-slate-900" />
-              <span className="text-[11px] font-bold text-slate-700">Add Items</span>
+              <span className="text-[11px] font-bold text-slate-700">{t.addItemsBtn}</span>
             </button>
             <button
               onClick={onOpenWhatsAppBot}
               className="bg-white border border-slate-200 hover:border-emerald-300 rounded-2xl py-3 px-2 flex flex-col items-center gap-1.5 transition"
             >
               <MessageCircle className="w-5 h-5 text-emerald-600" />
-              <span className="text-[11px] font-bold text-slate-700">WA Bot</span>
+              <span className="text-[11px] font-bold text-slate-700">{t.waBotBtn}</span>
             </button>
           </div>
 
@@ -326,7 +326,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold text-slate-900">
-                {shopName} • Items &amp; Prices ({shopItems.length})
+                {localizeDisplayName(shopName, language)} • ({shopItems.length})
               </span>
               <button
                 onClick={onOpenShopCatalog}
@@ -460,12 +460,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           {/* Kirana Transaction List */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <h2 className="text-xs font-bold text-slate-800">Shop Khata &amp; Bills</h2>
+              <h2 className="text-xs font-bold text-slate-800">{t.shopKhataBills}</h2>
               <button
                 onClick={() => onNavigateTab('accounts')}
                 className="text-xs font-semibold text-emerald-700 hover:underline"
               >
-                Open Khata
+                {t.openKhata}
               </button>
             </div>
             {recentTransactions.length === 0 ? (
@@ -490,7 +490,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       >
                         <div className="min-w-0 pr-2">
                           <p className="font-bold text-sm text-slate-900 truncate">
-                            {tx.customerName}
+                            {localizeDisplayName(tx.customerName, language)}
                           </p>
                           <p className="text-xs text-slate-500 truncate">
                             {tx.itemsSummary} • {tx.timestamp}
@@ -511,7 +511,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                                 : 'bg-emerald-100 text-emerald-700'
                             }`}
                           >
-                            {isUdhaar ? 'Udhaar' : 'Paid'}
+                            {isUdhaar ? t.badgeUdhaar : t.badgePaid}
                           </span>
                         </div>
                       </button>
@@ -542,11 +542,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-[11px] font-bold text-orange-400 uppercase tracking-wider">
-                  {activeTrip ? 'Active Highway Trip' : 'No Fixed Route Assigned'}
+                  {activeTrip ? t.activeTripLabel : 'No Fixed Route Assigned'}
                 </p>
                 <p className="text-base font-extrabold">
                   {activeTrip
-                    ? `${activeTrip.route} • ${activeTrip.vehicleNumber}`
+                    ? `${localizeDisplayName(activeTrip.route, language)} • ${activeTrip.vehicleNumber}`
                     : 'Tap below to add your trip details'}
                 </p>
               </div>
@@ -561,26 +561,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               className="w-full py-3 rounded-2xl bg-orange-600 hover:bg-orange-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition"
             >
               <Mic className="w-4.5 h-4.5" />
-              <span>Speak Stop Expense (Hands-Free)</span>
+              <span>{t.speakStopExpense}</span>
             </button>
           </div>
 
           {/* 3-Card Driver Trip KPIs */}
           <div className="grid grid-cols-3 gap-2.5">
             <div className="bg-white border border-slate-200 rounded-2xl p-3">
-              <p className="text-[11px] font-semibold text-slate-500">Trip Total</p>
+              <p className="text-[11px] font-semibold text-slate-500">{t.tripTotalLabel}</p>
               <p className="text-lg font-extrabold text-slate-900 mt-0.5">
                 {formatINR(tripTotal)}
               </p>
             </div>
             <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3">
-              <p className="text-[11px] font-semibold text-emerald-800">Diesel</p>
+              <p className="text-[11px] font-semibold text-emerald-800">{t.dieselLabel}</p>
               <p className="text-lg font-extrabold text-emerald-700 mt-0.5">
                 {formatINR(dieselTotal)}
               </p>
             </div>
             <div className="bg-orange-50 border border-orange-200 rounded-2xl p-3">
-              <p className="text-[11px] font-semibold text-orange-800">Tolls &amp; Repair</p>
+              <p className="text-[11px] font-semibold text-orange-800">{t.tollsRepairLabel}</p>
               <p className="text-lg font-extrabold text-orange-700 mt-0.5">
                 {formatINR(repairsTollsTotal)}
               </p>
@@ -590,7 +590,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           {/* 6-Tile Highway Quick-Tap Expense Pad */}
           <div>
             <h2 className="text-xs font-bold text-slate-800 mb-2">
-              Highway Expense Pad (Tap to Log)
+              {t.highwayPadLabel}
             </h2>
             <div className="grid grid-cols-3 gap-2">
               {[
@@ -690,7 +690,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 Helper / Family Buyer Mode
               </p>
               <p className="text-base font-extrabold mt-0.5">
-                Scan Shop QR &amp; Forward Bill for UPI Payment
+                {t.buyerHeroLabel}
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -699,21 +699,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 className="py-2.5 px-3 rounded-xl bg-white text-emerald-800 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-xs transition"
               >
                 <ScanLine className="w-4 h-4" />
-                <span>Scan Shop QR</span>
+                <span>{t.scanShopQR}</span>
               </button>
               <button
                 onClick={() => onNavigateTab('qr')}
                 className="py-2.5 px-3 rounded-xl bg-slate-900 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-xs transition"
               >
                 <Mic className="w-4 h-4" />
-                <span>Speak Items</span>
+                <span>{t.speakItems}</span>
               </button>
             </div>
           </div>
 
           {/* Who are you buying for? */}
           <div className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2">
-            <p className="text-xs font-bold text-slate-700">Buying on behalf of:</p>
+            <p className="text-xs font-bold text-slate-700">{t.buyingForLabel}</p>
             <div className="grid grid-cols-4 gap-1.5">
               {(['Parent', 'Boss', 'Customer', 'Accountant'] as RecipientRole[]).map((role) => (
                 <button
@@ -807,14 +807,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center gap-1.5 transition"
               >
                 <Wallet className="w-3.5 h-3.5" />
-                <span>Edit / Pay UPI</span>
+                <span>{t.editPayUPI}</span>
               </button>
               <button
                 onClick={() => onOpenWhatsApp(buyerRecipient, buyerWhatsAppMsg)}
                 className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>Forward Bill</span>
+                <span>{t.forwardBill}</span>
               </button>
             </div>
           </div>

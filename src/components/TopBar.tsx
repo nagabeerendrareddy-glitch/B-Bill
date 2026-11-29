@@ -1,7 +1,7 @@
 import React from 'react';
 import { Cloud, CloudOff, ChevronDown, ReceiptText, Brain, UserCircle2 } from 'lucide-react';
 import { LanguageCode, UserProfile } from '../types';
-import { LANGUAGES } from '../i18n';
+import { LANGUAGES, UI_STRINGS } from '../i18n';
 
 interface TopBarProps {
   language: LanguageCode;
@@ -26,6 +26,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const [langMenuOpen, setLangMenuOpen] = React.useState(false);
   const currentLang = LANGUAGES.find((l) => l.code === language) || LANGUAGES[4];
+  const t = UI_STRINGS[language];
 
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-100 px-4 py-3 flex items-center justify-between">
@@ -45,7 +46,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         >
           <UserCircle2 className="w-3.5 h-3.5 text-emerald-600" />
           <span className="max-w-[76px] truncate">
-            {currentUser ? currentUser.name : 'Login'}
+            {currentUser ? currentUser.name : t.loginLabel}
           </span>
         </button>
 
@@ -76,10 +77,10 @@ export const TopBar: React.FC<TopBarProps> = ({
           )}
           <span>
             {isOffline
-              ? `Offline (${pendingCount})`
+              ? `${t.offlineMode} (${pendingCount})`
               : pendingCount > 0
-              ? `Pending Sync (${pendingCount})`
-              : 'Synced'}
+              ? `${t.pendingSync} (${pendingCount})`
+              : t.synced}
           </span>
         </button>
 

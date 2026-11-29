@@ -12,7 +12,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { Customer, LanguageCode, Transaction } from '../types';
-import { UI_STRINGS } from '../i18n';
+import { UI_STRINGS, localizeDisplayName } from '../i18n';
 import { formatINR } from '../utils/format';
 import { startSpeechRecognition } from '../utils/speech';
 
@@ -102,7 +102,9 @@ export const AccountsScreen: React.FC<AccountsScreenProps> = ({
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
-            <h1 className="text-xl font-extrabold text-slate-900">{selectedCustomer.name}</h1>
+            <h1 className="text-xl font-extrabold text-slate-900">
+              {localizeDisplayName(selectedCustomer.name, language)}
+            </h1>
           </div>
           <button
             onClick={() => onOpenWhatsApp(selectedCustomer.name, reminderMessage)}
@@ -116,13 +118,13 @@ export const AccountsScreen: React.FC<AccountsScreenProps> = ({
         {/* Balance Card */}
         <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-xs space-y-4">
           <div>
-            <p className="text-xs font-semibold text-slate-500">Outstanding Debt:</p>
+            <p className="text-xs font-semibold text-slate-500">{t.outstandingDebtLabel}</p>
             <p
               className={`text-3xl font-extrabold mt-0.5 ${
                 balance > 0 ? 'text-orange-600' : 'text-emerald-600'
               }`}
             >
-              {balance > 0 ? formatINR(balance) : '₹0 Paid'}
+              {balance > 0 ? formatINR(balance) : `₹0 ${t.badgePaid}`}
             </p>
           </div>
 
@@ -149,7 +151,7 @@ export const AccountsScreen: React.FC<AccountsScreenProps> = ({
         {/* Chronological Transaction History */}
         <div className="space-y-2.5">
           <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-            Transaction History ({customerTxns.length})
+            {t.txHistoryLabel} ({customerTxns.length})
           </h2>
           {customerTxns.map((tx) => {
             const isUdhaar = tx.type === 'udhaar';
@@ -185,7 +187,7 @@ export const AccountsScreen: React.FC<AccountsScreenProps> = ({
                           : 'bg-emerald-600 text-white'
                       }`}
                     >
-                      {isUdhaar ? 'Udhaar' : 'Paid'}
+                      {isUdhaar ? t.badgeUdhaar : t.badgePaid}
                     </span>
                   </div>
                 </div>
@@ -386,7 +388,9 @@ export const AccountsScreen: React.FC<AccountsScreenProps> = ({
                   {cust.initials}
                 </div>
                 <div className="min-w-0">
-                  <p className="font-bold text-sm text-slate-900 truncate">{cust.name}</p>
+                  <p className="font-bold text-sm text-slate-900 truncate">
+                    {localizeDisplayName(cust.name, language)}
+                  </p>
                   <div className="flex items-center gap-1.5 mt-0.5">
                     <span
                       className={`text-sm font-extrabold ${
@@ -400,7 +404,7 @@ export const AccountsScreen: React.FC<AccountsScreenProps> = ({
                         isDue ? 'bg-orange-500' : 'bg-emerald-600'
                       }`}
                     >
-                      {isDue ? 'Due' : 'Paid'}
+                      {isDue ? t.badgeDue : t.badgePaid}
                     </span>
                   </div>
                 </div>
